@@ -1,0 +1,39 @@
+appId: com.neuralforge.studio
+productName: NeuralForge Studio
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - resources/icon.png
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.png
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  multiLanguageInstaller: true
+  installerLanguages:
+    - es_ES
+  displayLanguageSelector: false
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  icon: build/icon.png
+  category: public.app-category.developer-tools
+  identity: null
+  hardenedRuntime: false
+dmg:
+  title: NeuralForge Studio

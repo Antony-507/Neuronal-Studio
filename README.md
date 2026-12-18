@@ -1,0 +1,64 @@
+# NeuralForge Studio
+
+IDE de escritorio local-first (**Electron + React 19 + TypeScript + React Flow**) diseñado con **baja carga visual** para inspeccionar, comparar, intervenir, fusionar, entrenar, evaluar y exportar modelos de IA sin modificar jamás los pesos originales.
+
+## Diseño de Interfaz de Baja Carga Cognitiva
+
+- **Bucle en 4 etapas plegables (`Ctrl+B`):** *Inspeccionar → Intervenir → Evaluar y Entregar → Sistema*, con iconos vectoriales uniformes y secciones contraíbles.
+- **Paleta rápida de comandos (`Ctrl+K`):** acceso instantáneo por teclado a cualquier laboratorio o herramienta.
+- **Paneles periféricos bajo demanda:** el inspector derecho solo se despliega al inspeccionar un nodo/tensor (o con un clic), y la consola inferior permanece plegada en una barra de estado minimalista de 29 px con telemetría de RAM/VRAM y trabajos activos.
+- **Divulgación progresiva:** controles guiados por presets, sub-pestañas limpias y bloques `<details>` plegables para código YAML/Python o hiperparámetros avanzados.
+
+## Capacidades Integradas
+
+| Espacio | Capacidades clave |
+|---|---|
+| **Model Hub** | Biblioteca local inmutable (GGUF, SafeTensors, carpetas HF, almacén Ollama), verificación SHA-256 en streaming y motor de ajuste de hardware estilo `llmfit` (*Cabe en VRAM*, *Offload híbrido GPU+RAM*, *Solo CPU*, simulador `num_ctx`). |
+| **Architecture Studio** | Grafo jerárquico colapsable con desglose interno por capa (*Atención GQA*, *MLP/SwiGLU*, *MoE*, *Normas*), buscador de tensores con auto-expansión, **Diff visual coloreado** entre dos modelos y simulador estático de impacto de ablación conectado a `edits.json`. |
+| **Neural Explorer** | Tabla virtualizada de tensores, cálculo directo de estadísticas e histograma de 64 bins, comparación entre modelos y encolado en 1 clic hacia `edits.json`. |
+| **Defragment Lab** | Inventario físico por subsistema (MD/JSON/CSV), copia atómica *round-trip* SHA-256 y generador/ejecutor de sondas de activaciones por hooks (`register_forward_hook` / Logit Lens). |
+| **Circuit & Brain** | Grafos de atribución ponderados (`-1..+1`, roles de cabezales como *Induction Head*, *Attention Sink*, *Feature SAE*), flujo **Pin → Steer** directo al editor y sincronización bidireccional con Obsidian (`Brain/`). |
+| **Neural Editor** | Modo dual: (1) **Steering efímero en vivo** (inyectado en Test Arena y en el endpoint local OpenAI sin tocar pesos), (2) **Pila transaccional `edits.json`** con *Undo/Redo*, *Snapshots* y horneado SafeTensors no destructivo, y (3) Especificación factual con controles de localidad + LoRA. |
+| **Fusion Lab** | Constructor visual nodal en React Flow para `mergekit`: SLERP, Linear, TIES, DARE, Model Stock, curvas de **gradiente interpolado por capas**, **Frankenmerging por slices** (`passthrough`) y `tokenizer_source: union` (`tokensurgeon`). |
+| **Training Lab** | Presets rápidos (*QLoRA 4-bit*, *Axolotl CPU-Staged FSDP*, *LoRA 16-bit*, *SFT*), vista previa de límites de *chat-template* sobre muestras reales del dataset, generación dual **TRL Python / Axolotl YAML** y curva de pérdida en vivo. |
+| **Unlearning Lab** | **Gráfico Pareto de Calidad de Olvido vs. Utilidad Retenida** con sonda real ejecutable contra Ollama, generador de scripts `SimNPO / NPO / GradDiff / RMU` y borrado físico confirmado de artefactos `.nforge`. |
+| **Optimization Lab** | Tabla de perfiles GGUF (`Q4_K_M`..`F16`) con veredicto de ajuste en VRAM/offload y `tok/s` teóricos en tu equipo + ejecución de `llama-quantize`. |
+| **Model Builder** | Diseño de arquitecturas Decoder-Only con validación GQA, estimador de memoria/FLOPs y exportación `config.json`. |
+| **Test Arena** | Chat streaming, contraste **A/B simultáneo (Base limpio vs. Con Steer activo o Modelo B)**, vista de confianza por token (`logprobs`) y suite batch con gates. |
+| **Export & Publish** | Copia verificada SHA-256, NeuralIR, generador `Modelfile`, Model Card y publicación controlada en Ollama con doble confirmación. |
+| **Settings & Local API** | Endpoint local compatible con OpenAI (`http://127.0.0.1:1337/v1/models`, `/v1/chat/completions`, `/api/v1/system`), detección de GPU (NVIDIA/Windows WMI/macOS) y matriz honesta de capacidades. |
+
+## Desarrollo y Verificación
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+## Instaladores de Escritorio (Windows `.exe` y macOS `.dmg`)
+
+### Windows (`.exe` NSIS)
+
+En PowerShell (sin certificado de firma comercial):
+
+```powershell
+$env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
+npm run dist:win
+```
+
+El instalador se genera en `release/NeuralForge Studio Setup 0.1.0.exe`.
+
+### macOS (`.dmg` Intel + Apple Silicon vía GitHub Actions)
+
+macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github/workflows/build.yml` que genera ambos instaladores en `windows-latest` y `macos-latest`:
+
+1. Sube este proyecto a un repositorio de GitHub (`git remote add origin ...` y `git push -u origin main`).
+2. Ejecuta **Actions → Build Desktop Installers → Run workflow** o publica un tag (`git tag v0.1.0 && git push origin v0.1.0`).
+3. Descarga el artefacto `neuralforge-studio-macos-latest` con el `.dmg`.
+
+### Aviso sobre aplicaciones sin firma digital
+
+- **Windows (SmartScreen):** pulsa **Más información → Ejecutar de todas formas**.
+- **macOS (Gatekeeper):** haz **clic derecho → Abrir** la primera vez (o autorízala en *Ajustes del Sistema → Privacidad y seguridad*).
