@@ -41,6 +41,7 @@ export function OptimizationLab(): React.ReactElement {
     void Promise.all(
       QUANT_PROFILES.map(async (p) => {
         const est = await window.nf.estimateResources({
+          modelId: model.id,
           paramCount: model.paramCount,
           bitsPerWeight: p.bpw,
           nLayers: model.blockCount,

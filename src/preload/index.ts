@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  OllamaBenchmarkResult,
   AblationAnalysisResult,
   AppSettings,
   AuditEntry,
@@ -167,6 +168,8 @@ const api = {
     error?: string
   }> => ipcRenderer.invoke('nf:ollama-tags'),
   ollamaShow: (model: string): Promise<Record<string, unknown>> => ipcRenderer.invoke('nf:ollama-show', model),
+  ollamaBenchmark: (args: { model: string; numCtx: number }): Promise<OllamaBenchmarkResult> =>
+    ipcRenderer.invoke('nf:ollama-benchmark', args),
   ollamaChatStart: (req: OllamaChatRequest): Promise<boolean> => ipcRenderer.invoke('nf:ollama-chat-start', req),
   ollamaChatAbort: (requestId: string): Promise<boolean> => ipcRenderer.invoke('nf:ollama-chat-abort', requestId),
   ollamaCreateModel: (payload: Record<string, unknown>): Promise<JobRecord> =>
@@ -177,7 +180,7 @@ const api = {
     ipcRenderer.invoke('nf:run-quantize-gguf', args),
   runMergekit: (args: { yamlContent: string; outDir: string }): Promise<JobRecord> =>
     ipcRenderer.invoke('nf:run-mergekit', args),
-  runTrainScript: (args: { scriptContent: string; title: string; kind?: 'train' | 'bake' | 'probe' | 'unlearn' }): Promise<JobRecord> =>
+  runTrainScript: (args: { scriptContent: string; title: string; kind?: 'train' | 'train_qlora' | 'bake' | 'probe' | 'unlearn' }): Promise<JobRecord> =>
     ipcRenderer.invoke('nf:run-train-script', args),
 
   jobsList: (): Promise<JobRecord[]> => ipcRenderer.invoke('nf:jobs-list'),

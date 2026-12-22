@@ -25,4 +25,12 @@ describe('checkPythonScriptBackend', () => {
   it('sin Python nada se ejecuta', () => {
     expect(checkPythonScriptBackend({}, 'probe').ok).toBe(false)
   })
+
+  it('QLoRA exige bitsandbytes', () => {
+    const full = { ...base, peft: '0.12', trl: '0.11' }
+    const r = checkPythonScriptBackend(full, 'train_qlora')
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/bitsandbytes/)
+    expect(checkPythonScriptBackend({ ...full, bitsandbytes: '0.44' }, 'train_qlora').ok).toBe(true)
+  })
 })

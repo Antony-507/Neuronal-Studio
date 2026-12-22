@@ -1089,3 +1089,24 @@ label.field-label {
 .guide-steps .muted {
   font-size: 12px;
 }
+
+/* Inspección: una página con tres pestañas; el título lo pone la página, no cada vista. */
+.model-inspector {
+  display: contents;
+}
+
+.model-inspector > .workspace-header ~ .workspace-header .workspace-title {
+  display: none;
+}
+
+.brand-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: block;
+}
+
+/* El logo es blanco sobre negro; en tema claro se invierte para que siga leyéndose. */
+[data-theme='light'] .brand-logo {
+  filter: invert(1);
+}

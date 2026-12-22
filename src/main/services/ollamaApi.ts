@@ -1,4 +1,4 @@
-import type { OllamaChatRequest, OllamaStreamEvent } from '../../shared/types'
+import type { OllamaBenchmarkResult, OllamaChatRequest, OllamaStreamEvent } from '../../shared/types'
 
 function cleanUrl(baseUrl?: string): string {
   const u = (baseUrl && baseUrl.trim()) || 'http://127.0.0.1:11434'
@@ -250,5 +250,49 @@ export async function pushOllamaModel(
       if (obj.error) throw new Error(obj.error)
       if (obj.status) onStatus(obj.status)
     }
+  }
+}
+
+/** Mide la velocidad real generando ~128 tokens y lee cuánta memoria ocupa el modelo cargado. */
+export async function benchmarkOllamaModel(
+  baseUrl: string | undefined,
+  model: string,
+  numCtx: number
+): Promise<OllamaBenchmarkResult> {
+  const url = cleanUrl(baseUrl)
+  const res = await fetch(`${url}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      messages: [{ role: 'user', content: 'Explica en un párrafo qué es una red neuronal.' }],
+      options: { num_ctx: numCtx, num_predict: 128, temperature: 0, seed: 42 }
+    })
+  })
+  if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${await res.text().catch(() => res.statusText)}`)
+  const r = (await res.json()) as {
+    eval_count?: number
+    eval_duration?: number
+    prompt_eval_count?: number
+    prompt_eval_duration?: number
+    load_duration?: number
+  }
+  const rate = (n?: number, ns?: number): number => (n && ns ? Number((n / (ns / 1e9)).toFixed(2)) : 0)
+
+  const ps = (await (await fetch(`${url}/api/ps`)).json().catch(() => ({}))) as {
+    models?: { name?: string; model?: string; size?: number; size_vram?: number }[]
+  }
+  const loaded = ps.models?.find((m) => m.name === model || m.model === model)
+  return {
+    model,
+    numCtx,
+    tokensPerSec: rate(r.eval_count, r.eval_duration),
+    promptTokensPerSec: rate(r.prompt_eval_count, r.prompt_eval_duration),
+    loadMs: Math.round((r.load_duration ?? 0) / 1e6),
+    evalCount: r.eval_count ?? 0,
+    loadedBytes: loaded?.size,
+    vramBytes: loaded?.size_vram,
+    gpuPercent: loaded?.size ? Math.round(((loaded.size_vram ?? 0) / loaded.size) * 100) : undefined
   }
 }

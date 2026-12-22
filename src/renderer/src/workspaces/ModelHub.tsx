@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { FolderOpen, HardDriveDownload, Network, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { HardwareFitResult, MemoryEstimate, ModelRecord, OllamaManifestRecord } from '../../../shared/types'
 import { EmptyState, formatBytes, formatParams } from '../components/Common'
-import { EstimateCard, HardwareFitPill } from '../components/Visuals'
+import { HardwareFitPill } from '../components/Visuals'
+import { RunRequirements } from '../components/RunRequirements'
 import { useAppStore } from '../store'
 
 const CTX_PRESETS = [2048, 4096, 8192, 16384, 32768, 65536, 131072]
@@ -46,6 +47,7 @@ export function ModelHub(): React.ReactElement {
     }
     void window.nf
       .estimateResources({
+        modelId: selectedModel.id,
         paramCount: selectedModel.paramCount,
         dtype: selectedModel.quantization,
         nLayers: selectedModel.blockCount,
@@ -56,6 +58,7 @@ export function ModelHub(): React.ReactElement {
         freeRamBytes: systemInfo?.freeMemBytes
       })
       .then((res) => setEstimate(res))
+      .catch(() => setEstimate(null))
   }, [selectedModel, ctxSim, systemInfo])
 
   // Compute quick hardware fit pills for all models in library
@@ -66,6 +69,7 @@ export function ModelHub(): React.ReactElement {
       models.map(async (m: ModelRecord) => {
         if (m.paramCount <= 0) return [m.id, undefined] as const
         const est = await window.nf.estimateResources({
+          modelId: m.id,
           paramCount: m.paramCount,
           dtype: m.quantization,
           nLayers: m.blockCount,
@@ -412,7 +416,7 @@ export function ModelHub(): React.ReactElement {
         <div>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="muted" style={{ fontSize: 12 }}>
-              Simulador de contexto y offload para <strong>{selectedModel.name}</strong>
+              Elige el contexto con el que lo usarás: la caché KV crece con él
             </span>
             <div className="row" style={{ gap: 6 }}>
               <span className="muted" style={{ fontSize: 11.5 }}>Contexto (num_ctx):</span>
@@ -422,7 +426,7 @@ export function ModelHub(): React.ReactElement {
                 value={ctxSim}
                 onChange={(e) => setCtxSim(Number(e.target.value))}
               >
-                {CTX_PRESETS.map((c) => (
+                {CTX_PRESETS.filter((c) => !selectedModel.contextLength || c <= selectedModel.contextLength).map((c) => (
                   <option key={c} value={c}>
                     {(c / 1024).toFixed(0)}k ({c.toLocaleString('es-ES')} tok)
                   </option>
@@ -437,7 +441,7 @@ export function ModelHub(): React.ReactElement {
               </button>
             </div>
           </div>
-          <EstimateCard estimate={estimate} />
+          <RunRequirements model={selectedModel} estimate={estimate} systemInfo={systemInfo} ctx={ctxSim} />
         </div>
       )}
     </>

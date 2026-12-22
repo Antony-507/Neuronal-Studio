@@ -2,6 +2,10 @@
 
 IDE de escritorio local-first (**Electron + React 19 + TypeScript + React Flow**) diseñado con **baja carga visual** para inspeccionar, comparar, intervenir, fusionar, entrenar, evaluar y exportar modelos de IA sin modificar jamás los pesos originales.
 
+<p align="center"><img src="build/icon.png" width="120" alt="NeuralForge Studio"></p>
+
+**Cómo usarla:** [guía completa paso a paso](GUIA_DE_USO.md) · [video tutorial](docs/tutorial/neuralforge-tutorial.mp4)
+
 ## Diseño de Interfaz de Baja Carga Cognitiva
 
 - **Bucle en 4 etapas plegables (`Ctrl+B`):** *Inspeccionar → Intervenir → Evaluar y Entregar → Sistema*, con iconos vectoriales uniformes y secciones contraíbles.

@@ -21,7 +21,204 @@ export function bfloat16ToFloat32(bf: number): number {
   return view.getFloat32(0, false)
 }
 
+// ---- Dequantización por bloques: traducción directa de dequantize_row_* de ggml-quants.c ----
+type BlockDecoder = { blockSize: number; typeSize: number; decode: (b: Buffer, o: number, out: number[]) => void }
+
+const f16 = (b: Buffer, o: number): number => float16ToFloat32(b.readUInt16LE(o))
+const IQ4_VALUES = [-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113]
+
+/** Escala y mínimo de 6 bits empaquetados de Q4_K / Q5_K. */
+function scaleMinK4(j: number, b: Buffer, o: number): [number, number] {
+  if (j < 4) return [b[o + j] & 63, b[o + j + 4] & 63]
+  return [(b[o + j + 4] & 0xf) | ((b[o + j - 4] >> 6) << 4), (b[o + j + 4] >> 4) | ((b[o + j] >> 6) << 4)]
+}
+
+const BLOCK_DECODERS: Record<string, BlockDecoder> = {
+  Q4_1: {
+    blockSize: 32,
+    typeSize: 20,
+    decode: (b, o, out) => {
+      const d = f16(b, o), m = f16(b, o + 2)
+      const y = new Array<number>(32)
+      for (let j = 0; j < 16; j++) {
+        y[j] = (b[o + 4 + j] & 0xf) * d + m
+        y[j + 16] = (b[o + 4 + j] >> 4) * d + m
+      }
+      out.push(...y)
+    }
+  },
+  Q5_0: {
+    blockSize: 32,
+    typeSize: 22,
+    decode: (b, o, out) => {
+      const d = f16(b, o), qh = b.readUInt32LE(o + 2)
+      const y = new Array<number>(32)
+      for (let j = 0; j < 16; j++) {
+        const xh0 = ((qh >>> j) << 4) & 0x10
+        const xh1 = (qh >>> (j + 12)) & 0x10
+        y[j] = (((b[o + 6 + j] & 0xf) | xh0) - 16) * d
+        y[j + 16] = (((b[o + 6 + j] >> 4) | xh1) - 16) * d
+      }
+      out.push(...y)
+    }
+  },
+  Q5_1: {
+    blockSize: 32,
+    typeSize: 24,
+    decode: (b, o, out) => {
+      const d = f16(b, o), m = f16(b, o + 2), qh = b.readUInt32LE(o + 4)
+      const y = new Array<number>(32)
+      for (let j = 0; j < 16; j++) {
+        const xh0 = ((qh >>> j) << 4) & 0x10
+        const xh1 = (qh >>> (j + 12)) & 0x10
+        y[j] = ((b[o + 8 + j] & 0xf) | xh0) * d + m
+        y[j + 16] = ((b[o + 8 + j] >> 4) | xh1) * d + m
+      }
+      out.push(...y)
+    }
+  },
+  Q2_K: {
+    blockSize: 256,
+    typeSize: 84,
+    decode: (b, o, out) => {
+      const d = f16(b, o + 80), dmin = f16(b, o + 82)
+      let q = o + 16
+      let is = 0
+      for (let n = 0; n < 256; n += 128) {
+        let shift = 0
+        for (let j = 0; j < 4; j++) {
+          for (const half of [0, 16]) {
+            const sc = b[o + is++]
+            const dl = d * (sc & 0xf), ml = dmin * (sc >> 4)
+            for (let l = 0; l < 16; l++) out.push(dl * ((b[q + l + half] >> shift) & 3) - ml)
+          }
+          shift += 2
+        }
+        q += 32
+      }
+    }
+  },
+  Q3_K: {
+    blockSize: 256,
+    typeSize: 110,
+    decode: (b, o, out) => {
+      const d = f16(b, o + 108)
+      const hm = o, sOff = o + 96
+      const a0 = b.readUInt32LE(sOff), a1 = b.readUInt32LE(sOff + 4), tmp = b.readUInt32LE(sOff + 8)
+      const k1 = 0x03030303, k2 = 0x0f0f0f0f
+      const aux = Buffer.alloc(16)
+      aux.writeUInt32LE((((a0 & k2) | (((tmp >>> 0) & k1) << 4)) >>> 0), 0)
+      aux.writeUInt32LE((((a1 & k2) | (((tmp >>> 2) & k1) << 4)) >>> 0), 4)
+      aux.writeUInt32LE(((((a0 >>> 4) & k2) | (((tmp >>> 4) & k1) << 4)) >>> 0), 8)
+      aux.writeUInt32LE(((((a1 >>> 4) & k2) | (((tmp >>> 6) & k1) << 4)) >>> 0), 12)
+      let q = o + 32
+      let is = 0
+      let m = 1
+      for (let n = 0; n < 256; n += 128) {
+        let shift = 0
+        for (let j = 0; j < 4; j++) {
+          for (const half of [0, 16]) {
+            const dl = d * (aux.readInt8(is++) - 32)
+            for (let l = 0; l < 16; l++) {
+              const v = (b[q + l + half] >> shift) & 3
+              out.push(dl * (v - (b[hm + l + half] & m ? 0 : 4)))
+            }
+          }
+          shift += 2
+          m <<= 1
+        }
+        q += 32
+      }
+    }
+  },
+  Q4_K: {
+    blockSize: 256,
+    typeSize: 144,
+    decode: (b, o, out) => {
+      const d = f16(b, o), dmin = f16(b, o + 2)
+      let q = o + 16
+      for (let j = 0, is = 0; j < 256; j += 64, is += 2, q += 32) {
+        const [s1, m1] = scaleMinK4(is, b, o + 4)
+        const [s2, m2] = scaleMinK4(is + 1, b, o + 4)
+        for (let l = 0; l < 32; l++) out.push(d * s1 * (b[q + l] & 0xf) - dmin * m1)
+        for (let l = 0; l < 32; l++) out.push(d * s2 * (b[q + l] >> 4) - dmin * m2)
+      }
+    }
+  },
+  Q5_K: {
+    blockSize: 256,
+    typeSize: 176,
+    decode: (b, o, out) => {
+      const d = f16(b, o), dmin = f16(b, o + 2)
+      const qh = o + 16
+      let ql = o + 48
+      let u1 = 1, u2 = 2
+      for (let j = 0, is = 0; j < 256; j += 64, is += 2, ql += 32, u1 <<= 2, u2 <<= 2) {
+        const [s1, m1] = scaleMinK4(is, b, o + 4)
+        const [s2, m2] = scaleMinK4(is + 1, b, o + 4)
+        for (let l = 0; l < 32; l++) out.push(d * s1 * ((b[ql + l] & 0xf) + (b[qh + l] & u1 ? 16 : 0)) - dmin * m1)
+        for (let l = 0; l < 32; l++) out.push(d * s2 * ((b[ql + l] >> 4) + (b[qh + l] & u2 ? 16 : 0)) - dmin * m2)
+      }
+    }
+  },
+  Q6_K: {
+    blockSize: 256,
+    typeSize: 210,
+    decode: (b, o, out) => {
+      const d = f16(b, o + 208)
+      let ql = o, qh = o + 128, sc = o + 192
+      for (let n = 0; n < 256; n += 128, ql += 64, qh += 32, sc += 8) {
+        const y = new Array<number>(128)
+        for (let l = 0; l < 32; l++) {
+          const is = l >> 4
+          const q1 = ((b[ql + l] & 0xf) | (((b[qh + l] >> 0) & 3) << 4)) - 32
+          const q2 = ((b[ql + l + 32] & 0xf) | (((b[qh + l] >> 2) & 3) << 4)) - 32
+          const q3 = ((b[ql + l] >> 4) | (((b[qh + l] >> 4) & 3) << 4)) - 32
+          const q4 = ((b[ql + l + 32] >> 4) | (((b[qh + l] >> 6) & 3) << 4)) - 32
+          y[l] = d * b.readInt8(sc + is) * q1
+          y[l + 32] = d * b.readInt8(sc + is + 2) * q2
+          y[l + 64] = d * b.readInt8(sc + is + 4) * q3
+          y[l + 96] = d * b.readInt8(sc + is + 6) * q4
+        }
+        out.push(...y)
+      }
+    }
+  },
+  IQ4_NL: {
+    blockSize: 32,
+    typeSize: 18,
+    decode: (b, o, out) => {
+      const d = f16(b, o)
+      const y = new Array<number>(32)
+      for (let j = 0; j < 16; j++) {
+        y[j] = d * IQ4_VALUES[b[o + 2 + j] & 0xf]
+        y[j + 16] = d * IQ4_VALUES[b[o + 2 + j] >> 4]
+      }
+      out.push(...y)
+    }
+  },
+  IQ4_XS: {
+    blockSize: 256,
+    typeSize: 136,
+    decode: (b, o, out) => {
+      const d = f16(b, o), scalesH = b.readUInt16LE(o + 2)
+      for (let ib = 0; ib < 8; ib++) {
+        const ls = ((b[o + 4 + (ib >> 1)] >> (4 * (ib % 2))) & 0xf) | (((scalesH >> (2 * ib)) & 3) << 4)
+        const dl = d * (ls - 32)
+        const qs = o + 8 + ib * 16
+        const y = new Array<number>(32)
+        for (let j = 0; j < 16; j++) {
+          y[j] = dl * IQ4_VALUES[b[qs + j] & 0xf]
+          y[j + 16] = dl * IQ4_VALUES[b[qs + j] >> 4]
+        }
+        out.push(...y)
+      }
+    }
+  }
+}
+
 const SUPPORTED_STATS_DTYPES = new Set([
+  ...Object.keys(BLOCK_DECODERS),
   'F32',
   'F16',
   'BF16',
@@ -34,8 +231,14 @@ const SUPPORTED_STATS_DTYPES = new Set([
   'Q4_0'
 ])
 
-function decodeElementsFromBuffer(buf: Buffer, dtype: string, count: number): number[] {
+export function decodeElementsFromBuffer(buf: Buffer, dtype: string, count: number): number[] {
   const out: number[] = []
+  const block = BLOCK_DECODERS[dtype]
+  if (block) {
+    const blocks = Math.min(Math.floor(count / block.blockSize), Math.floor(buf.length / block.typeSize))
+    for (let i = 0; i < blocks; i++) block.decode(buf, i * block.typeSize, out)
+    return out
+  }
   switch (dtype) {
     case 'F32':
       for (let i = 0; i < count; i++) out.push(buf.readFloatLE(i * 4))

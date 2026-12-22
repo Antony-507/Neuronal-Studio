@@ -12,13 +12,11 @@ import {
   GitBranch,
   GitMerge,
   HelpCircle,
-  Microscope,
   Moon,
   Network,
   Package,
   PanelLeft,
   PanelRight,
-  Puzzle,
   Radio,
   Rocket,
   Search,
@@ -33,15 +31,14 @@ import type { WorkspaceId } from '../../shared/types'
 import { JobPanel } from './components/JobPanel'
 import { PropertiesPanel } from './components/PropertiesPanel'
 import { useAppStore } from './store'
-import { ArchitectureStudio } from './workspaces/ArchitectureStudio'
-import { DefragmentLab } from './workspaces/DefragmentLab'
 import { ExportCenter } from './workspaces/ExportCenter'
 import { FusionLab } from './workspaces/FusionLab'
 import { KnowledgeMap } from './workspaces/KnowledgeMap'
 import { ModelBuilder } from './workspaces/ModelBuilder'
 import { ModelHub } from './workspaces/ModelHub'
+import logoUrl from './assets/logo.png'
+import { INSPECT_TABS, ModelInspector } from './workspaces/ModelInspector'
 import { NeuralEditor } from './workspaces/NeuralEditor'
-import { NeuralExplorer } from './workspaces/NeuralExplorer'
 import { OptimizationLab } from './workspaces/OptimizationLab'
 import { PublishCenter } from './workspaces/PublishCenter'
 import { SettingsWorkspace } from './workspaces/SettingsWorkspace'
@@ -63,9 +60,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'model-hub', label: 'Modelos', hint: 'Importa y revisa modelos GGUF, SafeTensors u Ollama', keywords: 'inicio biblioteca gguf safetensors ollama llmfit hub model', icon: Package, section: 'Inspeccionar' },
-  { id: 'architecture-studio', label: 'Arquitectura', hint: 'Grafo de capas, comparación y análisis de ablación', keywords: 'grafo capas diff ablacion neurondump netron architecture', icon: Network, section: 'Inspeccionar' },
-  { id: 'neural-explorer', label: 'Tensores', hint: 'Lista de tensores con estadísticas de pesos', keywords: 'tensores pesos histograma estadisticas explorer', icon: Microscope, section: 'Inspeccionar' },
-  { id: 'defragment-lab', label: 'Inventario', hint: 'Inventario por subsistema, copia verificada y sondas', keywords: 'inventario estructural roundtrip sae defragment', icon: Puzzle, section: 'Inspeccionar' },
+  { id: 'architecture-studio', label: 'Inspección', hint: 'Arquitectura, tensores e inventario del modelo (solo lectura)', keywords: 'grafo capas diff ablacion neurondump netron architecture tensores pesos histograma estadisticas explorer inventario estructural roundtrip sae defragment', icon: Network, section: 'Inspeccionar' },
   { id: 'knowledge-map', label: 'Circuitos', hint: 'Notas de circuitos e hipótesis, bóveda Obsidian', keywords: 'circuitos atribucion neuronpedia obsidian hipotesis circuits brain', icon: Brain, section: 'Intervenir', badge: 'Lab' },
   { id: 'neural-editor', label: 'Editor', hint: 'Instrucción de sistema, pila de ediciones y horneado', keywords: 'steering edits.json lora rome memit easyedit editor steering', icon: Sliders, section: 'Intervenir' },
   { id: 'fusion-lab', label: 'Fusión', hint: 'Combina modelos con mergekit', keywords: 'mergekit frankenmerge slices gradientes slerp ties fusion merge', icon: GitMerge, section: 'Intervenir' },
@@ -80,10 +75,13 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'settings', label: 'Ajustes', hint: 'Rutas, permisos, API local y hardware', keywords: 'ajustes permisos servidor openai python settings', icon: Settings, section: 'Sistema' }
 ]
 
+/** Las pestañas de Inspección comparten una entrada del menú. */
+const navId = (w: WorkspaceId): WorkspaceId => (INSPECT_TABS.some((t) => t.id === w) ? 'architecture-studio' : w)
+
 const GUIDE_STEPS: Array<{ title: string; text: string; go?: WorkspaceId | 'project' }> = [
   { title: 'Importa un modelo', text: 'En Modelos: un GGUF, una carpeta Hugging Face o un modelo que ya tengas en Ollama.', go: 'model-hub' },
   { title: 'Crea un proyecto', text: 'Es una carpeta .nforge donde se guardan ediciones, revisiones, scripts y resultados.', go: 'project' },
-  { title: 'Inspecciona', text: 'Arquitectura, Tensores e Inventario leen el archivo sin modificarlo.', go: 'architecture-studio' },
+  { title: 'Inspecciona', text: 'Inspección (arquitectura, tensores e inventario) lee el archivo sin modificarlo.', go: 'architecture-studio' },
   { title: 'Activa lo que vayas a ejecutar', text: 'Entrenar, Fusión, Cuantizar u hornear ejecutan Python, mergekit o llama.cpp: actívalo en Ajustes.', go: 'settings' },
   { title: 'Modifica', text: 'Editor, Fusión, Entrenar, Olvido y Cuantizar crean modelos nuevos; el original nunca se sobrescribe.', go: 'neural-editor' },
   { title: 'Prueba y entrega', text: 'Pruebas usa Ollama para chatear y comparar; Exportar y Publicar crean el Modelfile y la ficha del modelo.', go: 'test-arena' }
@@ -147,7 +145,7 @@ export function App(): React.ReactElement {
 
   // Auto-open section containing active workspace
   useEffect(() => {
-    const item = NAV_ITEMS.find((i) => i.id === workspace)
+    const item = NAV_ITEMS.find((i) => i.id === navId(workspace))
     if (item && collapsedSections[item.section]) {
       setCollapsedSections((prev) => ({ ...prev, [item.section]: false }))
     }
@@ -225,15 +223,16 @@ export function App(): React.ReactElement {
     )
   }, [paletteQuery])
 
-  const activeNav = NAV_ITEMS.find((i) => i.id === workspace)
+  const activeNav = NAV_ITEMS.find((i) => i.id === navId(workspace))
   const activeEditsCount = editsDoc.operations.filter((o) => o.enabled).length
 
   const renderWorkspace = (): React.ReactElement => {
     switch (workspace) {
       case 'model-hub': return <ModelHub />
-      case 'architecture-studio': return <ArchitectureStudio />
-      case 'neural-explorer': return <NeuralExplorer />
-      case 'defragment-lab': return <DefragmentLab />
+      case 'architecture-studio':
+      case 'neural-explorer':
+      case 'defragment-lab':
+        return <ModelInspector />
       case 'knowledge-map': return <KnowledgeMap />
       case 'neural-editor': return <NeuralEditor />
       case 'fusion-lab': return <FusionLab />
@@ -268,16 +267,7 @@ export function App(): React.ReactElement {
           </button>
 
           <div className="topbar-brand">
-            <span className="brand-mark" aria-hidden="true">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-                <circle cx="5" cy="7" r="2.2" fill="currentColor" opacity="0.65" />
-                <circle cx="5" cy="17" r="2.2" fill="currentColor" opacity="0.65" />
-                <circle cx="12" cy="12" r="2.8" fill="var(--accent)" />
-                <circle cx="19" cy="7" r="2.2" fill="currentColor" opacity="0.65" />
-                <circle cx="19" cy="17" r="2.2" fill="currentColor" opacity="0.65" />
-                <path d="M7 8L10 10.5M7 16L10 13.5M14 10.5L17 8M14 13.5L17 16" stroke="currentColor" strokeWidth="1.5" opacity="0.45" />
-              </svg>
-            </span>
+            <img className="brand-logo" src={logoUrl} alt="" aria-hidden="true" />
             <span>NeuralForge</span>
           </div>
 
@@ -438,7 +428,7 @@ export function App(): React.ReactElement {
                       <button
                         key={item.id}
                         className={`nav-btn ${sidebarCollapsed ? 'collapsed' : ''} ${
-                          workspace === item.id ? 'active' : ''
+                          navId(workspace) === item.id ? 'active' : ''
                         }`}
                         onClick={() => setWorkspace(item.id)}
                         title={
@@ -470,6 +460,12 @@ export function App(): React.ReactElement {
                 <span>{activeNav.section}</span>
                 <ChevronRight size={11} />
                 <span>{activeNav.label}</span>
+                {INSPECT_TABS.some((t) => t.id === workspace) && (
+                  <>
+                    <ChevronRight size={11} />
+                    <span>{INSPECT_TABS.find((t) => t.id === workspace)?.label}</span>
+                  </>
+                )}
               </div>
             )}
             {renderWorkspace()}
@@ -508,7 +504,7 @@ export function App(): React.ReactElement {
                 return (
                   <button
                     key={it.id}
-                    className={`palette-item ${workspace === it.id ? 'selected' : ''}`}
+                    className={`palette-item ${navId(workspace) === it.id ? 'selected' : ''}`}
                     onClick={() => {
                       setWorkspace(it.id)
                       setCommandPaletteOpen(false)

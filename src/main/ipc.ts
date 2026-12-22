@@ -17,7 +17,7 @@ import type {
 import { readJson, writeJsonAtomic, writeTextAtomic } from './services/atomic'
 import { checkPythonScriptBackend, detectBackends, type PythonScriptKind } from './services/backends'
 import { importAndSplitDataset } from './services/datasets'
-import { analyzeStaticAblation, estimateModelResources } from './services/estimator'
+import { analyzeStaticAblation, estimateModelResources, kvLayersFromGguf } from './services/estimator'
 import {
   buildAxolotlYaml,
   buildBakeEditsPythonScript,
@@ -44,6 +44,7 @@ import {
   createOllamaModel,
   listOllamaTags,
   pushOllamaModel,
+  benchmarkOllamaModel,
   showOllamaModel,
   streamOllamaChat
 } from './services/ollamaApi'
@@ -191,9 +192,29 @@ export class AppController {
       return detectBackends(this.settings)
     })
 
-    ipcMain.handle('nf:estimate-resources', (_e, input: Parameters<typeof estimateModelResources>[0]) => {
-      return estimateModelResources(input)
-    })
+    ipcMain.handle(
+      'nf:estimate-resources',
+      async (_e, input: Parameters<typeof estimateModelResources>[0] & { modelId?: string }) => {
+        const insp = input.modelId ? await this.library.getInspection(input.modelId) : null
+        if (!insp) return estimateModelResources(input)
+        // La geometría real del modelo (cabezas KV, ventana deslizante...) manda sobre los valores por defecto.
+        const kvLayers = insp.format === 'gguf' ? kvLayersFromGguf(insp.kv) : []
+        const fromInspection = {
+          nLayers: insp.blockCount,
+          nHeads: insp.headCount,
+          nKvHeads: insp.headCountKv,
+          dModel: insp.embeddingLength,
+          modelMaxCtx: insp.contextLength,
+          totalTensorBytes: insp.totalTensorBytes || undefined,
+          kvLayers: kvLayers.length > 0 ? kvLayers : undefined
+        }
+        const merged = { ...input }
+        for (const [k, v] of Object.entries(fromInspection)) {
+          if (v !== undefined) (merged as Record<string, unknown>)[k] = v
+        }
+        return estimateModelResources(merged)
+      }
+    )
 
     ipcMain.handle(
       'nf:analyze-ablation',
@@ -474,6 +495,9 @@ export class AppController {
     // Ollama API (from main process; never direct fetch from renderer)
     ipcMain.handle('nf:ollama-tags', () => listOllamaTags(this.settings.ollamaUrl))
     ipcMain.handle('nf:ollama-show', (_e, model: string) => showOllamaModel(this.settings.ollamaUrl, model))
+    ipcMain.handle('nf:ollama-benchmark', (_e, args: { model: string; numCtx: number }) =>
+      benchmarkOllamaModel(this.settings.ollamaUrl, args.model, args.numCtx)
+    )
 
     ipcMain.handle('nf:ollama-chat-start', async (_e, req: OllamaChatRequest) => {
       const ctrl = new AbortController()

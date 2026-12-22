@@ -22,6 +22,54 @@ export interface EstimateInput {
   vramMB?: number
   totalRamBytes?: number
   freeRamBytes?: number
+  /** Capas que guardan KV propio (de kvLayersFromGguf); si falta se usa la fórmula clásica. */
+  kvLayers?: KvLayer[]
+  /** Contexto máximo del modelo, para calcular hasta dónde cabe. */
+  modelMaxCtx?: number
+  /** Longitud de secuencia para estimar entrenamiento (por defecto 2048). */
+  trainSeqLen?: number
+}
+
+export interface KvLayer {
+  /** Elementos de K+V por token en esta capa (kv_heads × (key_len + value_len)). */
+  kvDim: number
+  /** Ventana deslizante: la caché no crece más allá de este número de tokens. */
+  window?: number
+}
+
+/**
+ * Geometría real de la caché KV a partir de los metadatos GGUF: cabezas KV por capa,
+ * longitudes de clave/valor, ventana deslizante (SWA) y capas que comparten KV.
+ */
+export function kvLayersFromGguf(kv: Record<string, unknown>): KvLayer[] {
+  const arch = String(kv['general.architecture'] ?? '')
+  const g = (k: string): unknown => kv[`${arch}.${k}`]
+  const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+  const blocks = num(g('block_count')) ?? 0
+  const heads = num(g('attention.head_count')) ?? (Array.isArray(g('attention.head_count')) ? Number((g('attention.head_count') as number[])[0]) : 0)
+  const embd = num(g('embedding_length')) ?? 0
+  if (!blocks || !heads || !embd) return []
+  const kvHeadsRaw = g('attention.head_count_kv')
+  const keyLen = num(g('attention.key_length')) ?? embd / heads
+  const valLen = num(g('attention.value_length')) ?? keyLen
+  const keyLenSwa = num(g('attention.key_length_swa')) ?? keyLen
+  const valLenSwa = num(g('attention.value_length_swa')) ?? valLen
+  const window = num(g('attention.sliding_window'))
+  const pattern = g('attention.sliding_window_pattern')
+  const shared = num(g('attention.shared_kv_layers')) ?? 0
+
+  const layers: KvLayer[] = []
+  for (let i = 0; i < blocks - shared; i++) {
+    const kvHeads = Array.isArray(kvHeadsRaw) ? Number(kvHeadsRaw[i] ?? 0) : (num(kvHeadsRaw) ?? heads)
+    if (!kvHeads) continue // capas sin atención (p. ej. recurrentes) no guardan KV
+    const isSwa =
+      window !== undefined &&
+      (Array.isArray(pattern) ? Boolean(pattern[i]) : typeof pattern === 'number' && pattern > 1 ? (i + 1) % pattern !== 0 : false)
+    layers.push(
+      isSwa ? { kvDim: kvHeads * (keyLenSwa + valLenSwa), window } : { kvDim: kvHeads * (keyLen + valLen) }
+    )
+  }
+  return layers
 }
 
 export function evaluateHardwareFit(opts: {
@@ -121,8 +169,9 @@ export function estimateModelResources(input: EstimateInput): MemoryEstimate {
     input.bitsPerWeight ??
     (input.dtype ? bitsPerWeightForDtype(input.dtype) : 16)
 
+  // El tamaño real de los tensores incluye escalas de cuantización: es más exacto que bits/peso.
   const weightsBytes =
-    input.totalTensorBytes && input.totalTensorBytes > 0 && !input.bitsPerWeight && !input.dtype
+    input.bitsPerWeight === undefined && input.totalTensorBytes && input.totalTensorBytes > 0
       ? input.totalTensorBytes
       : Math.round((params * bpw) / 8)
 
@@ -135,14 +184,29 @@ export function estimateModelResources(input: EstimateInput): MemoryEstimate {
   const batch = input.batchSize ?? 1
   const kvBytesElem = input.kvBytesPerElement ?? 2 // FP16 KV cache by default
 
-  const kvCacheBytes = Math.round(
-    2 * nLayers * nCtx * nKvHeads * headDim * kvBytesElem * batch
-  )
+  const kvAt = (ctx: number): number =>
+    input.kvLayers && input.kvLayers.length > 0
+      ? input.kvLayers.reduce((acc, l) => acc + Math.min(ctx, l.window ?? ctx) * l.kvDim * kvBytesElem * batch, 0)
+      : 2 * nLayers * ctx * nKvHeads * headDim * kvBytesElem * batch
+  const kvCacheBytes = Math.round(kvAt(nCtx))
+  // +10 %: buffers de cómputo del runtime (llama.cpp / Ollama).
+  const inferAt = (ctx: number): number => Math.round((weightsBytes + kvAt(ctx)) * 1.1)
+  const inferenceBytes = inferAt(nCtx)
 
-  const inferenceBytes = Math.round((weightsBytes + kvCacheBytes) * 1.1)
+  const usableVram = input.vramMB && input.vramMB > 0 ? input.vramMB * 1024 * 1024 * 0.9 : 0
+  const ramPool = input.totalRamBytes && input.totalRamBytes > 0 ? input.totalRamBytes * 0.82 : 0
+  const maxModelCtx = input.modelMaxCtx && input.modelMaxCtx > 0 ? input.modelMaxCtx : 131072
+  const ctxCandidates: number[] = []
+  for (let c = 2048; c < maxModelCtx; c *= 2) ctxCandidates.push(c)
+  ctxCandidates.push(maxModelCtx)
+  const largestFitting = (pool: number): number | undefined =>
+    pool > 0 ? [...ctxCandidates].reverse().find((c) => inferAt(c) <= pool) : undefined
+  const maxCtxFullGpu = largestFitting(usableVram)
+  const maxCtxRam = largestFitting(ramPool)
 
   // Full AdamW mixed precision: ~16 bytes/param (weights fp16 2 + fp32 master 4 + grad 2 + adam m,v 8) + activation buffer
-  const activationBytes = Math.round(batch * nCtx * dModel * nLayers * 2 * 0.25)
+  const trainSeq = input.trainSeqLen ?? 2048
+  const activationBytes = Math.round(batch * trainSeq * dModel * nLayers * 2 * 0.25)
   const fullTrainAdamWBytes = Math.round(params * 16 + activationBytes)
 
   // LoRA (16-bit base + trainable adapter ~1.5% params * 16 B)
@@ -178,8 +242,11 @@ export function estimateModelResources(input: EstimateInput): MemoryEstimate {
     qlora4TrainBytes,
     flopsPerToken,
     hardwareFit,
+    maxCtxFullGpu,
+    maxCtxRam,
+    trainSeqLen: trainSeq,
     isTheoretical: true,
-    assumptions: `Estimación teórica: ${bpw.toFixed(2)} bits/peso, ctx=${nCtx}, capas=${nLayers}, kv_heads=${nKvHeads}, head_dim=${headDim}, batch=${batch}. La cuantización real incluye escalas/metadatos y el entrenamiento depende de activaciones y gradient checkpointing.`
+    assumptions: `Estimación teórica: ${bpw.toFixed(2)} bits/peso, ctx=${nCtx}, capas=${nLayers}, kv_heads=${nKvHeads}, head_dim=${headDim}, batch=${batch}${input.kvLayers?.length ? `, KV real de ${input.kvLayers.length} capas (${input.kvLayers.filter((l) => l.window).length} con ventana deslizante)` : ''}; entrenamiento con secuencias de ${trainSeq} tokens. La cuantización real incluye escalas/metadatos y el entrenamiento depende de activaciones y gradient checkpointing.`
   }
 }
 

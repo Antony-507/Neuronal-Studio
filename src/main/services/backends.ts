@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile)
 
 const PYTHON_PROBE_SCRIPT = `
 import json, sys, importlib.metadata
-pkgs = ["torch", "transformers", "peft", "trl", "accelerate", "datasets", "mergekit", "safetensors", "transformer_lens"]
+pkgs = ["torch", "transformers", "peft", "trl", "accelerate", "datasets", "mergekit", "safetensors", "transformer_lens", "bitsandbytes"]
 out = {"pythonVersion": sys.version.split()[0], "packages": {}, "cudaAvailable": False}
 for p in pkgs:
     try:
@@ -95,6 +95,7 @@ export async function detectBackends(settings: AppSettings): Promise<BackendCapa
     peft: packages.peft ?? undefined,
     trl: packages.trl ?? undefined,
     accelerate: packages.accelerate ?? undefined,
+    bitsandbytes: packages.bitsandbytes ?? undefined,
     datasets: packages.datasets ?? undefined,
     mergekit: packages.mergekit ?? undefined,
     safetensors: packages.safetensors ?? undefined,
@@ -179,10 +180,11 @@ export async function detectBackends(settings: AppSettings): Promise<BackendCapa
   }
 }
 
-export type PythonScriptKind = 'train' | 'bake' | 'probe' | 'unlearn'
+export type PythonScriptKind = 'train' | 'train_qlora' | 'bake' | 'probe' | 'unlearn'
 
 const SCRIPT_REQUIREMENTS: Record<PythonScriptKind, Array<keyof BackendCapabilities>> = {
   train: ['torch', 'transformers', 'peft', 'trl'],
+  train_qlora: ['torch', 'transformers', 'peft', 'trl', 'bitsandbytes'],
   bake: ['torch', 'safetensors'],
   probe: ['torch', 'transformers'],
   unlearn: ['torch', 'transformers', 'datasets']

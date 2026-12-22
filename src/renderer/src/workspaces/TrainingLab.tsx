@@ -186,7 +186,7 @@ export function TrainingLab(): React.ReactElement {
       const job = await window.nf.runTrainScript({
         scriptContent: scriptPreview,
         title: `Entrenamiento ${method.toUpperCase()} (${model?.name || 'modelo'})`,
-        kind: 'train'
+        kind: method === 'qlora' ? 'train_qlora' : 'train'
       })
       setTrainJobId(job.id)
       notify('info', 'Job de entrenamiento lanzado en Python')

@@ -173,6 +173,10 @@ export interface MemoryEstimate {
   qlora4TrainBytes: number
   flopsPerToken?: number
   hardwareFit?: HardwareFitResult
+  /** Mayor contexto (de 2k en potencias de 2 hasta el máximo del modelo) que cabe entero en VRAM / en RAM. */
+  maxCtxFullGpu?: number
+  maxCtxRam?: number
+  trainSeqLen?: number
   isTheoretical: true
   assumptions: string
 }
@@ -398,6 +402,7 @@ export interface BackendCapabilities {
   peft?: string
   trl?: string
   accelerate?: string
+  bitsandbytes?: string
   datasets?: string
   mergekit?: string
   safetensors?: string
@@ -533,4 +538,17 @@ export interface ProjectResourceItem {
   relativePath: string
   fullPath: string
   sizeBytes: number
+}
+
+export interface OllamaBenchmarkResult {
+  model: string
+  numCtx: number
+  tokensPerSec: number
+  promptTokensPerSec: number
+  loadMs: number
+  evalCount: number
+  /** Memoria que Ollama tiene cargada para el modelo (/api/ps). */
+  loadedBytes?: number
+  vramBytes?: number
+  gpuPercent?: number
 }
