@@ -45,8 +45,6 @@ npm run build
 
 `npm run dev` abre la app en modo de desarrollo; la primera vez descarga Electron.
 
-`.github/workflows/test.yml` repite estas comprobaciones en Windows y macOS con cada push y pull request.
-
 ## Instaladores de Escritorio (Windows `.exe` y macOS `.dmg`)
 
 ### Windows (`.exe` NSIS)
