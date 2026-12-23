@@ -176,6 +176,52 @@ class RelevoTest(unittest.TestCase):
             self.assertNotIn("decision", self.turno() or {})
         self.assertIn("decision", self.turno())
 
+    def test_lectura_fallida_con_pedido_nuevo_no_pierde_ninguno(self):
+        self.pedir()
+        real, curso = Path.read_text, self.ws / ".coagent/RELEVO-en-curso.md"
+
+        def leer(ruta, *a, **k):
+            if ruta.name == curso.name:
+                self.md.write_text("TURNO: antigravity\nHice Y\n", encoding="utf-8")
+                raise OSError("bloqueado")
+            return real(ruta, *a, **k)
+        with mock.patch.object(Path, "read_text", leer):
+            relevo.reclamar(curso.parent)
+        self.assertFalse(curso.exists())
+        self.assertIn("Hice Y", self.md.read_text(encoding="utf-8"))
+        archivados = [f.read_text(encoding="utf-8") for f in (curso.parent / "historial").glob("*.md")]
+        self.assertTrue(any("Hice X" in t for t in archivados))
+
+    def test_relevo_vivo_no_se_confunde_con_el_caducado(self):
+        curso, real = self.ws / ".coagent/RELEVO-en-curso.md", Path.stat
+        curso.write_text("caducado", encoding="utf-8")
+        os.utime(curso, ns=(10**9, 10**9))
+        consultas = []
+
+        def stat(ruta, *a, **k):
+            st = real(ruta, *a, **k)
+            if ruta.name == curso.name and not consultas:  # otro hook lo recupera y reclama justo después
+                consultas.append(st)
+                curso.write_text("vivo", encoding="utf-8")
+            return st
+        with mock.patch.object(Path, "stat", stat):
+            relevo.reclamar(curso.parent)
+        self.assertTrue(consultas)
+        self.assertEqual(curso.read_text(encoding="utf-8"), "vivo")
+
+    def test_pedido_que_desaparece_al_avisar_no_revienta(self):
+        self.pedir()
+        (self.ws / ".coagent/RELEVO-en-curso.md").write_text("vivo", encoding="utf-8")
+        real, veces = Path.read_text, []
+
+        def leer(ruta, *a, **k):
+            veces.append(ruta)
+            if len(veces) > 1:
+                raise FileNotFoundError(ruta)
+            return real(ruta, *a, **k)
+        with mock.patch.object(Path, "read_text", leer):
+            self.assertIsNone(self.turno())
+
     def test_utf8_invalido_no_atasca(self):
         self.md.write_bytes(b"TURNO: antigravity\nHice \xff\n")
         self.assertIn("decision", self.turno())

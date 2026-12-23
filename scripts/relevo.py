@@ -155,12 +155,30 @@ def recuperar(carpeta, marca):
             insistir(curso.unlink)
 
 
+def devolver(carpeta):
+    """Deshace una reclamación fallida sin perder el pedido."""
+    md, curso = carpeta / "RELEVO.md", carpeta / "RELEVO-en-curso.md"
+    try:
+        if not curso.stat().st_size:
+            insistir(curso.unlink)  # otro hook atendió el pedido antes de poder tomarlo
+        elif md.exists():  # ya hay un pedido nuevo: este se guarda en el historial
+            archivado = carpeta / "historial" / f"sin-atender-{time.time_ns()}.md"
+            archivado.parent.mkdir(exist_ok=True)
+            insistir(lambda: os.replace(curso, archivado))
+        else:
+            insistir(lambda: os.rename(curso, md))
+    except OSError:
+        pass  # sigue bloqueado: `recuperar` lo archiva cuando caduque
+
+
 def reclamar(carpeta):
     """Toma el pedido de RELEVO.md; solo un hook puede ganar. Devuelve su texto o None."""
     md, curso = carpeta / "RELEVO.md", carpeta / "RELEVO-en-curso.md"
     try:
-        if curso.exists() and time.time() - curso.stat().st_mtime > CADUCA_S:
-            recuperar(carpeta, curso.stat().st_mtime_ns)
+        if curso.exists():
+            marca = curso.stat().st_mtime_ns  # una sola consulta: otra podría ver ya el relevo vivo de otro hook
+            if time.time() - marca / 1e9 > CADUCA_S:
+                recuperar(carpeta, marca)
         if not es_pedido(leer(md)):
             return None
         # Crear en exclusiva decide quién gana. Renombrar no sirve: en Windows pueden "ganar" dos a la vez.
@@ -172,11 +190,8 @@ def reclamar(carpeta):
         insistir(lambda: os.replace(md, curso))
         texto = insistir(lambda: leer(curso))
     except OSError:
-        if curso.stat().st_size and not md.exists():
-            os.rename(curso, md)  # no se pudo leer: el pedido vuelve a su sitio
-        else:
-            insistir(curso.unlink)
-        return None  # otro hook lo atendió entre la lectura y la reclamación
+        devolver(carpeta)
+        return None
     if es_pedido(texto):
         return texto
     turno, _, cuerpo = texto.partition("\n")  # cambió de turno justo antes de reclamarlo
@@ -223,7 +238,11 @@ def ciclo(ws, seguido, lanzar=lanzar_agy, contexto=contexto, sesion=""):
     pedido = reclamar(carpeta)
     if pedido is None:
         md = carpeta / "RELEVO.md"
-        if (carpeta / "RELEVO-en-curso.md").exists() and md.exists() and es_pedido(leer(md)):
+        try:
+            en_cola = (carpeta / "RELEVO-en-curso.md").exists() and es_pedido(leer(md))
+        except OSError:  # no existe o lo tiene otro hook en este instante
+            en_cola = False
+        if en_cola:
             return {"systemMessage": "Relevo en cola: Antigravity está con otro pedido. El tuyo saldrá cuando "
                                      "termine el siguiente turno de Claude en esta carpeta."}
         return None

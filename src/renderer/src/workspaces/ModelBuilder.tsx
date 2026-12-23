@@ -188,9 +188,6 @@ export function ModelBuilder(): React.ReactElement {
             <input type="checkbox" checked={tieEmbeddings} onChange={(e) => setTieEmbeddings(e.target.checked)} />
             Compartir embeddings entrada/salida (tie_word_embeddings)
           </label>
-          <span className="muted" style={{ fontSize: 11.5 }}>
-            Solo exporta la configuración; los pesos hay que crearlos y entrenarlos fuera.
-          </span>
         </div>
 
         {validationErrors.length > 0 && (
