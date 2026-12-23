@@ -48,28 +48,38 @@ const SENSITIVE_PATTERNS: { type: string; regex: RegExp }[] = [
   { type: 'IBAN', regex: /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g }
 ]
 
-function parseCsvLine(line: string): string[] {
-  const cols: string[] = []
-  let cur = ''
+/** CSV según RFC 4180: una celda entre comillas puede contener comas, comillas dobles y saltos de línea. */
+function parseCsv(raw: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
   let inQuotes = false
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        cur += '"'
-        i++
-      } else {
-        inQuotes = !inQuotes
-      }
-    } else if (ch === ',' && !inQuotes) {
-      cols.push(cur)
-      cur = ''
-    } else {
-      cur += ch
-    }
+  const endRow = (): void => {
+    row.push(cell)
+    if (row.some((c) => c.trim())) rows.push(row)
+    row = []
+    cell = ''
   }
-  cols.push(cur)
-  return cols
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (inQuotes) {
+      if (ch !== '"') cell += ch
+      else if (raw[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else inQuotes = false
+    } else if (ch === '"' && !cell.trim()) {
+      cell = ''
+      inQuotes = true
+    } else if (ch === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\n' || ch === '\r') endRow() // \r\n cierra dos veces; la fila vacía se descarta
+    else cell += ch
+  }
+  if (inQuotes) throw new Error('CSV inválido: hay una celda con comillas sin cerrar.')
+  endRow()
+  return rows
 }
 
 export async function importAndSplitDataset(opts: {
@@ -89,26 +99,18 @@ export async function importAndSplitDataset(opts: {
     throw new Error(`Dataset supera límite directo de 50 MB (${Math.round(st.size / (1024 * 1024))} MB).`)
   }
 
-  const raw = await fs.readFile(opts.sourcePath, 'utf-8')
+  const raw = (await fs.readFile(opts.sourcePath, 'utf-8')).replace(/^\uFEFF/, '')
   const ext = path.extname(opts.sourcePath).toLowerCase()
   let format: DatasetReport['format'] = 'jsonl'
   let rows: Record<string, unknown>[] = []
+  let invalidRows = 0
 
   if (ext === '.csv') {
     format = 'csv'
-    const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0)
-    if (lines.length > 1) {
-      const headers = parseCsvLine(lines[0])
-      for (let i = 1; i < lines.length; i++) {
-        if (opts.maxRows && rows.length >= opts.maxRows) break
-        const vals = parseCsvLine(lines[i])
-        const obj: Record<string, unknown> = {}
-        headers.forEach((h, idx) => {
-          obj[h] = vals[idx] ?? ''
-        })
-        rows.push(obj)
-      }
-    }
+    const [headers = [], ...records] = parseCsv(raw)
+    rows = records
+      .slice(0, opts.maxRows || records.length)
+      .map((vals) => Object.fromEntries(headers.map((h, idx) => [h.trim(), vals[idx] ?? ''])))
   } else if (ext === '.md' || ext === '.markdown') {
     format = 'markdown'
     const sections = raw
@@ -125,10 +127,11 @@ export async function importAndSplitDataset(opts: {
     for (const l of lines) {
       if (opts.maxRows && rows.length >= opts.maxRows) break
       try {
-        const parsed = JSON.parse(l) as Record<string, unknown>
-        rows.push(parsed)
+        const parsed: unknown = JSON.parse(l)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('no es un objeto')
+        rows.push(parsed as Record<string, unknown>)
       } catch {
-        // skip malformed line
+        invalidRows++
       }
     }
   }
@@ -188,6 +191,7 @@ export async function importAndSplitDataset(opts: {
     provenance: opts.provenance,
     totalRows: rows.length,
     duplicateRows,
+    invalidRows,
     fields: [...fieldSet],
     sampleRows: deduped.slice(0, 5),
     sensitiveFindings: [...sensitiveCounts.entries()].map(([type, count]) => ({ type, count })),

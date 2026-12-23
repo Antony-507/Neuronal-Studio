@@ -14,13 +14,14 @@ import type {
   TensorInfo,
   UnlearningEvalPoint
 } from '../shared/types'
-import { readJson, writeJsonAtomic, writeTextAtomic } from './services/atomic'
-import { checkPythonScriptBackend, detectBackends, type PythonScriptKind } from './services/backends'
+import { assertEmptyDir, isSameFile, readJson, withEmptyDir, writeJsonAtomic, writeTextAtomic } from './services/atomic'
+import { checkPythonScriptBackend, PYTHON_JOBS, detectBackends, type PythonScriptKind } from './services/backends'
 import { importAndSplitDataset } from './services/datasets'
 import { analyzeStaticAblation, estimateModelResources, kvLayersFromGguf } from './services/estimator'
 import {
   buildAxolotlYaml,
   buildBakeEditsPythonScript,
+  buildInitModelPythonScript,
   buildInventoryCsv,
   buildInventoryMarkdown,
   buildMergekitYaml,
@@ -409,12 +410,18 @@ export class AppController {
       if (record.source === 'hf-folder') {
         throw new Error('La copia round-trip directa aplica a archivos individuales GGUF o SafeTensors')
       }
+      const projectId = this.projects.getCurrent()?.id
       return this.jobs.enqueue('export.roundtrip', `Copia verificada: ${record.name}`, async (ctx) => {
         const res = await verifiedCopyFile(record.primaryPath, args.destPath, {
           signal: ctx.signal,
           onProgress: (p, msg) => ctx.progress(p, msg)
         })
         ctx.log(`Round-trip SHA-256 verificado: ${res.destSha256}`)
+        await this.recordRevision(projectId, ctx, 'export.copy', `Copia verificada de ${record.name}`, {
+          modelId: record.id,
+          destPath: args.destPath,
+          sha256: res.destSha256
+        })
         return res
       })
     })
@@ -432,6 +439,9 @@ export class AppController {
     )
     ipcMain.handle('nf:build-unlearning-script', (_e, opts: Parameters<typeof buildOpenUnlearningScript>[0]) =>
       buildOpenUnlearningScript(opts)
+    )
+    ipcMain.handle('nf:build-init-model-script', (_e, opts: Parameters<typeof buildInitModelPythonScript>[0]) =>
+      buildInitModelPythonScript(opts)
     )
 
     // Obsidian
@@ -549,6 +559,7 @@ export class AppController {
         )
         if (!ok) throw new Error('Creación cancelada por el usuario')
 
+        const projectId = this.projects.getCurrent()?.id
         return this.jobs.enqueue('ollama.create', `Ollama create: ${payload.model}`, async (ctx) => {
           await createOllamaModel(
             this.settings.ollamaUrl,
@@ -556,14 +567,7 @@ export class AppController {
             (status) => ctx.log(status),
             ctx.signal
           )
-          if (this.projects.getCurrent()) {
-            await this.projects.createRevision(
-              'ollama.create',
-              `Creado modelo Ollama derivado: ${payload.model}`,
-              payload,
-              app.getVersion()
-            )
-          }
+          await this.recordRevision(projectId, ctx, 'ollama.create', `Creado modelo Ollama derivado: ${payload.model}`, payload)
           return { model: payload.model }
         })
       }
@@ -587,6 +591,7 @@ export class AppController {
       )
       if (!ok2) throw new Error('Publicación cancelada')
 
+      const projectId = this.projects.getCurrent()?.id
       return this.jobs.enqueue('ollama.push', `Ollama push: ${model}`, async (ctx) => {
         await pushOllamaModel(
           this.settings.ollamaUrl,
@@ -594,14 +599,7 @@ export class AppController {
           (status) => ctx.log(status),
           ctx.signal
         )
-        if (this.projects.getCurrent()) {
-          await this.projects.createRevision(
-            'publish.ollama',
-            `Publicado en registro Ollama: ${model}`,
-            { model },
-            app.getVersion()
-          )
-        }
+        await this.recordRevision(projectId, ctx, 'publish.ollama', `Publicado en registro Ollama: ${model}`, { model })
         return { model, publishedAt: new Date().toISOString() }
       })
     })
@@ -619,7 +617,7 @@ export class AppController {
       if (!record || record.format !== 'gguf') {
         throw new Error('La cuantización con llama-quantize requiere un modelo GGUF.')
       }
-      if (path.resolve(args.outPath) === path.resolve(record.primaryPath)) {
+      if (await isSameFile(args.outPath, record.primaryPath)) {
         throw new Error('La salida no puede sobrescribir el GGUF original. Elige otro nombre.')
       }
       const safeQuant = args.quantType.replace(/[^A-Za-z0-9_]/g, '')
@@ -632,10 +630,17 @@ export class AppController {
       if (!ok) throw new Error('Cuantización cancelada')
 
       const bin = caps.llamaQuantizePath
+      const projectId = this.projects.getCurrent()?.id
       return this.jobs.enqueue('quantize.gguf', `Cuantizar ${record.name} -> ${safeQuant}`, async (ctx) => {
         // --allow-requantize: los GGUF de Ollama ya vienen cuantizados; la UI avisa de la pérdida de calidad.
         await this.runExternalProcess(bin, ['--allow-requantize', record.primaryPath, args.outPath, safeQuant], ctx)
         const imported = await this.library.importFile(args.outPath)
+        await this.recordRevision(projectId, ctx, 'quantize.gguf', `Cuantizado ${record.name} a ${safeQuant}`, {
+          modelId: record.id,
+          newModelId: imported.record.id,
+          quantType: safeQuant,
+          outPath: args.outPath
+        })
         return { outPath: args.outPath, newModelId: imported.record.id }
       })
     })
@@ -648,6 +653,7 @@ export class AppController {
       if (!caps.mergekitYamlPath) {
         throw new Error('mergekit-yaml no detectado en el sistema.')
       }
+      await assertEmptyDir(args.outDir)
       const win = getWindow()
       const ok = await this.confirmDialog(
         win,
@@ -659,10 +665,15 @@ export class AppController {
       const tmpYaml = path.join(app.getPath('temp'), `nf-merge-${crypto.randomUUID()}.yaml`)
       await fs.writeFile(tmpYaml, args.yamlContent, 'utf-8')
       const bin = caps.mergekitYamlPath
+      const projectId = this.projects.getCurrent()?.id
 
       return this.jobs.enqueue('merge.mergekit', 'Fusión mergekit-yaml', async (ctx) => {
         try {
-          await this.runExternalProcess(bin, [tmpYaml, args.outDir], ctx)
+          await withEmptyDir(args.outDir, () => this.runExternalProcess(bin, [tmpYaml, args.outDir], ctx))
+          await this.recordRevision(projectId, ctx, 'merge.mergekit', `Fusión guardada en ${args.outDir}`, {
+            outDir: args.outDir,
+            recipe: args.yamlContent
+          })
           return { outDir: args.outDir }
         } finally {
           await fs.unlink(tmpYaml).catch(() => {})
@@ -675,7 +686,8 @@ export class AppController {
         throw new Error('Permiso de ejecución de código externo desactivado en Ajustes.')
       }
       const caps = await detectBackends(this.settings)
-      const check = checkPythonScriptBackend(caps, args.kind ?? 'train')
+      const kind = args.kind ?? 'train'
+      const check = checkPythonScriptBackend(caps, kind)
       if (!check.ok || !caps.pythonPath) throw new Error(check.reason)
       const win = getWindow()
       const ok = await this.confirmDialog(
@@ -683,7 +695,7 @@ export class AppController {
         'Ejecutar script Python',
         `Se lanzará el proceso Python local (${caps.pythonPath}) para:\n${args.title}`
       )
-      if (!ok) throw new Error('Entrenamiento cancelado')
+      if (!ok) throw new Error('Ejecución cancelada')
 
       const proj = this.projects.getCurrent()
       const scriptPath = proj
@@ -695,8 +707,10 @@ export class AppController {
       }
 
       const py = caps.pythonPath
-      return this.jobs.enqueue('train.python', args.title, async (ctx) => {
+      const { type, operation } = PYTHON_JOBS[kind]
+      return this.jobs.enqueue(type, args.title, async (ctx) => {
         await this.runExternalProcess(py, ['-u', scriptPath], ctx, proj?.rootPath ?? path.dirname(scriptPath))
+        if (operation) await this.recordRevision(proj?.id, ctx, operation, args.title, { scriptPath })
         return { scriptPath }
       })
     })
@@ -704,6 +718,26 @@ export class AppController {
     // Jobs
     ipcMain.handle('nf:jobs-list', () => this.jobs.list())
     ipcMain.handle('nf:jobs-cancel', (_e, jobId: string) => this.jobs.cancel(jobId))
+  }
+
+  /** Anota en el Historial un trabajo ya terminado; si falla, el resultado del trabajo sigue siendo válido. */
+  private async recordRevision(
+    projectId: string | undefined,
+    ctx: { signal: AbortSignal; log: (s: string) => void },
+    operation: string,
+    summary: string,
+    args: Record<string, unknown>
+  ): Promise<void> {
+    if (!projectId || ctx.signal.aborted) return
+    if (this.projects.getCurrent()?.id !== projectId) {
+      ctx.log('El proyecto cambió durante el trabajo: no se registró la revisión.')
+      return
+    }
+    try {
+      await this.projects.createRevision(operation, summary, args, app.getVersion())
+    } catch (err) {
+      ctx.log(`No se pudo registrar la revisión: ${(err as Error).message}`)
+    }
   }
 
   private async runExternalProcess(

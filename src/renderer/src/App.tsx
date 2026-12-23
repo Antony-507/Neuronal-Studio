@@ -485,7 +485,7 @@ export function App(): React.ReactElement {
           onClick={() => setCommandPaletteOpen(false)}
         >
           <div className="palette-box" onClick={(e) => e.stopPropagation()}>
-            <input
+            <input aria-label="Buscar pantalla o función"
               autoFocus
               className="palette-input"
               placeholder="Buscar espacio de trabajo, función o laboratorio..."
@@ -533,7 +533,7 @@ export function App(): React.ReactElement {
               Crea una carpeta <code className="mono">&lt;nombre&gt;.nforge/</code> con manifiesto, revisiones DAG, pila{' '}
               <code className="mono">edits.json</code>, bóveda y auditoría.
             </p>
-            <input
+            <input aria-label="Nombre del proyecto"
               className="input"
               value={newProjName}
               onChange={(e) => setNewProjName(e.target.value)}

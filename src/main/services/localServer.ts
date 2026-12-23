@@ -100,8 +100,13 @@ export class LocalOpenAiServer {
 
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     this.requestCount++
-    const urlObj = new URL(req.url || '/', `http://127.0.0.1:${this.port}`)
-    const pathname = urlObj.pathname
+    let pathname: string
+    try {
+      pathname = new URL(req.url || '/', `http://127.0.0.1:${this.port}`).pathname
+    } catch {
+      this.sendJson(res, 400, { error: { message: 'URL no válida.' } })
+      return
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -171,6 +176,9 @@ export class LocalOpenAiServer {
           temperature?: number
           top_p?: number
           seed?: number
+          max_tokens?: number | null
+          max_completion_tokens?: number | null
+          stop?: string | string[] | null
           stream?: boolean
         }
         if (!parsed.model || !Array.isArray(parsed.messages)) {
@@ -194,7 +202,9 @@ export class LocalOpenAiServer {
             options: {
               temperature: parsed.temperature,
               top_p: parsed.top_p,
-              seed: parsed.seed
+              seed: parsed.seed,
+              num_predict: parsed.max_completion_tokens ?? parsed.max_tokens ?? undefined,
+              stop: typeof parsed.stop === 'string' ? [parsed.stop] : (parsed.stop ?? undefined)
             }
           })
         })
@@ -209,10 +219,12 @@ export class LocalOpenAiServer {
 
         const completionId = `chatcmpl-nf-${Date.now()}`
         const created = Math.floor(Date.now() / 1000)
+        const finishReason = (r?: string): string => (r === 'length' ? 'length' : 'stop')
 
         if (!parsed.stream) {
           const data = (await upstream.json()) as {
             message?: { content?: string }
+            done_reason?: string
             prompt_eval_count?: number
             eval_count?: number
           }
@@ -227,7 +239,7 @@ export class LocalOpenAiServer {
               {
                 index: 0,
                 message: { role: 'assistant', content: data.message?.content ?? '' },
-                finish_reason: 'stop'
+                finish_reason: finishReason(data.done_reason)
               }
             ],
             usage: {
@@ -262,9 +274,9 @@ export class LocalOpenAiServer {
           for (const line of lines) {
             const t = line.trim()
             if (!t) continue
-            let chunk: { message?: { content?: string }; done?: boolean }
+            let chunk: { message?: { content?: string }; done?: boolean; done_reason?: string }
             try {
-              chunk = JSON.parse(t) as { message?: { content?: string }; done?: boolean }
+              chunk = JSON.parse(t) as typeof chunk
             } catch {
               continue
             }
@@ -285,7 +297,7 @@ export class LocalOpenAiServer {
                 object: 'chat.completion.chunk',
                 created,
                 model: parsed.model,
-                choices: [{ index: 0, delta: {}, finish_reason: 'stop' }]
+                choices: [{ index: 0, delta: {}, finish_reason: finishReason(chunk.done_reason) }]
               }
               res.write(`data: ${JSON.stringify(endSse)}\n\n`)
               res.write('data: [DONE]\n\n')

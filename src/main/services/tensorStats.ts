@@ -436,7 +436,7 @@ export async function analyzeTensorStats(
 
   const fh = await fs.open(filePath, 'r')
   try {
-    const values: number[] = []
+    let values: number[] = []
     if (!sampled) {
       const buf = Buffer.allocUnsafe(tensor.byteSize)
       let done = 0
@@ -445,8 +445,8 @@ export async function analyzeTensorStats(
         if (bytesRead === 0) break
         done += bytesRead
       }
-      const decoded = decodeElementsFromBuffer(buf.subarray(0, done), dtype, Math.floor((done / typeSize) * blockSize))
-      values.push(...decoded)
+      // Asignación directa: evita values.push(...decoded), que revienta la pila V8 (>125k elementos).
+      values = decodeElementsFromBuffer(buf.subarray(0, done), dtype, Math.floor((done / typeSize) * blockSize))
     } else {
       // Uniform block sampling across the tensor
       const stride = totalBlocks / maxBlocks
@@ -461,7 +461,9 @@ export async function analyzeTensorStats(
         if (bytesRead < typeSize) break
         const blocksRead = Math.floor(bytesRead / typeSize)
         const decoded = decodeElementsFromBuffer(buf.subarray(0, blocksRead * typeSize), dtype, blocksRead * blockSize)
-        values.push(...decoded)
+        for (let k = 0; k < decoded.length; k++) {
+          values.push(decoded[k])
+        }
       }
     }
 

@@ -21,10 +21,12 @@ interface BatchResult {
 }
 
 export function TestArena(): React.ReactElement {
-  const { backends, project, activeSteerPrompt, notify, refreshBackends, setWorkspace } = useAppStore()
+  const {
+    backends, project, models, selectedModelId, activeSteerPrompt, notify, refreshBackends, setWorkspace,
+    arenaMode: mode, setArenaMode: setMode
+  } = useAppStore()
   const [ollamaModels, setOllamaModels] = useState<string[]>([])
   const [ollamaError, setOllamaError] = useState<string>('')
-  const [mode, setMode] = useState<'chat' | 'ab' | 'batch'>('chat')
 
   const [modelA, setModelA] = useState('')
   const [modelB, setModelB] = useState('')
@@ -60,8 +62,12 @@ export function TestArena(): React.ReactElement {
     setOllamaError('')
     const names = res.models.map((m) => m.name)
     setOllamaModels(names)
-    if (!modelA && names[0]) setModelA(names[0])
-    if (!modelB && (names[1] || names[0])) setModelB(names[1] || names[0])
+    // Con una instrucción activa, A/B compara el mismo modelo con y sin ella.
+    const steerTest = mode === 'ab' && Boolean(activeSteerPrompt)
+    const active = models.find((m) => m.id === selectedModelId)?.ollamaRef
+    const first = steerTest && active && names.includes(active) ? active : names[0]
+    if (!modelA && first) setModelA(first)
+    if (!modelB && first) setModelB(steerTest ? first : names[1] || first)
   }
 
   useEffect(() => {
@@ -326,13 +332,13 @@ export function TestArena(): React.ReactElement {
         </div>
 
         <div className="seg-tabs">
-          <button className={`seg-tab ${mode === 'chat' ? 'active' : ''}`} onClick={() => setMode('chat')}>
+          <button className={`seg-tab ${mode === 'chat' ? 'active' : ''}`} aria-pressed={mode === 'chat'} onClick={() => setMode('chat')}>
             Chat
           </button>
-          <button className={`seg-tab ${mode === 'ab' ? 'active' : ''}`} onClick={() => setMode('ab')}>
+          <button className={`seg-tab ${mode === 'ab' ? 'active' : ''}`} aria-pressed={mode === 'ab'} onClick={() => setMode('ab')}>
             A/B
           </button>
-          <button className={`seg-tab ${mode === 'batch' ? 'active' : ''}`} onClick={() => setMode('batch')}>
+          <button className={`seg-tab ${mode === 'batch' ? 'active' : ''}`} aria-pressed={mode === 'batch'} onClick={() => setMode('batch')}>
             Batch
           </button>
         </div>
@@ -343,7 +349,7 @@ export function TestArena(): React.ReactElement {
       <div className="card" style={{ padding: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <div className="row">
-            <select className="select" value={modelA} onChange={(e) => setModelA(e.target.value)}>
+            <select aria-label="Modelo A" className="select" value={modelA} onChange={(e) => setModelA(e.target.value)}>
               {ollamaModels.map((n) => (
                 <option key={n} value={n}>
                   A: {n}
@@ -353,7 +359,7 @@ export function TestArena(): React.ReactElement {
 
             {mode === 'ab' && (
               <>
-                <select className="select" value={modelB} onChange={(e) => setModelB(e.target.value)}>
+                <select aria-label="Modelo B" className="select" value={modelB} onChange={(e) => setModelB(e.target.value)}>
                   {ollamaModels.map((n) => (
                     <option key={n} value={n}>
                       B: {n}
@@ -422,7 +428,7 @@ export function TestArena(): React.ReactElement {
                 />
               </label>
             </div>
-            <input
+            <input aria-label="Instrucción de sistema adicional"
               className="input"
               style={{ width: '100%' }}
               placeholder="System prompt base adicional..."
@@ -448,7 +454,7 @@ export function TestArena(): React.ReactElement {
           </div>
 
           <div className="row" style={{ marginTop: 12 }}>
-            <input
+            <input aria-label="Prompt"
               className="input"
               style={{ flex: 1 }}
               placeholder="Escribe un prompt para evaluar..."
@@ -502,7 +508,7 @@ export function TestArena(): React.ReactElement {
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>
             Un prompt por línea. Opcional: "prompt || texto esperado" (PASS solo si la respuesta lo contiene). El gate de velocidad solo comprueba tok/s.
           </div>
-          <textarea
+          <textarea aria-label="Lista de prompts"
             className="textarea"
             rows={4}
             style={{ width: '100%', marginBottom: 10 }}

@@ -126,7 +126,7 @@ export function DefragmentLab(): React.ReactElement {
     <>
       <div className="workspace-header">
         <div>
-          <h1 className="workspace-title">Inventario</h1>
+          <h2 className="workspace-title">Inventario</h2>
           <p className="workspace-subtitle">
             {model.name} · Inventario de tensores por subsistema (no modifica el modelo) y sondas de activación.
           </p>
@@ -134,13 +134,13 @@ export function DefragmentLab(): React.ReactElement {
 
         <div className="seg-tabs">
           <button
-            className={`seg-tab ${tab === 'structural' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'structural' ? 'active' : ''}`} aria-pressed={tab === 'structural'}
             onClick={() => setTab('structural')}
           >
             Estructura
           </button>
           <button
-            className={`seg-tab ${tab === 'probes' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'probes' ? 'active' : ''}`} aria-pressed={tab === 'probes'}
             onClick={() => setTab('probes')}
           >
             Activaciones
@@ -295,7 +295,7 @@ export function DefragmentLab(): React.ReactElement {
           </CapabilityGate>
 
           {probeScript && (
-            <textarea
+            <textarea aria-label="Script de sondas"
               className="textarea textarea-mono"
               rows={11}
               style={{ width: '100%', marginTop: 10 }}

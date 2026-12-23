@@ -415,17 +415,17 @@ export function ArchitectureStudio(): React.ReactElement {
     <>
       <div className="workspace-header">
         <div>
-          <h1 className="workspace-title">Architecture Studio</h1>
+          <h2 className="workspace-title">Architecture Studio</h2>
           <p className="workspace-subtitle">
             {model.name} · {inspection.tensorCount} tensores · {inspection.blockCount ?? '?'} capas (clic en capa para desglosar Atención/MLP/MoE)
           </p>
         </div>
 
         <div className="seg-tabs">
-          <button className={`seg-tab ${tab === 'graph' ? 'active' : ''}`} onClick={() => setTab('graph')}>
+          <button className={`seg-tab ${tab === 'graph' ? 'active' : ''}`} aria-pressed={tab === 'graph'} onClick={() => setTab('graph')}>
             Grafo
           </button>
-          <button className={`seg-tab ${tab === 'config' ? 'active' : ''}`} onClick={() => setTab('config')}>
+          <button className={`seg-tab ${tab === 'config' ? 'active' : ''}`} aria-pressed={tab === 'config'} onClick={() => setTab('config')}>
             Propuesta
           </button>
         </div>
@@ -440,7 +440,7 @@ export function ArchitectureStudio(): React.ReactElement {
               <div className="row">
                 <div className="row" style={{ position: 'relative' }}>
                   <Search size={13} style={{ color: 'var(--text-muted)' }} />
-                  <input
+                  <input aria-label="Buscar tensor o capa"
                     className="input"
                     style={{ minWidth: 230 }}
                     placeholder="Buscar tensor o capa (auto-expande)..."
@@ -630,7 +630,7 @@ export function ArchitectureStudio(): React.ReactElement {
               Guardar
             </button>
           </div>
-          <textarea
+          <textarea aria-label="Configuración del modelo"
             className="textarea textarea-mono"
             rows={12}
             style={{ width: '100%' }}

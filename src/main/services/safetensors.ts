@@ -175,17 +175,32 @@ export async function inspectSafetensorsFile(filePath: string): Promise<ModelIns
 export async function inspectHuggingFaceFolder(folderPath: string): Promise<ModelInspection> {
   const entries = await fs.readdir(folderPath)
   const auxiliaryFiles: string[] = []
-  for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'generation_config.json', 'model.safetensors.index.json']) {
+  for (const name of ['config.json', 'tokenizer.json', 'chat_template.jinja', 'tokenizer_config.json', 'generation_config.json', 'model.safetensors.index.json']) {
     if (entries.includes(name)) auxiliaryFiles.push(path.join(folderPath, name))
   }
 
   const indexPath = path.join(folderPath, 'model.safetensors.index.json')
+  const resolvedRoot = path.resolve(folderPath)
+  const issues: ParserIssue[] = []
   let shardPaths: string[] = []
 
   if (await fileExists(indexPath)) {
     const idx = await readJson<{ weight_map?: Record<string, string> }>(indexPath, {})
     const shardNames = new Set(Object.values(idx.weight_map ?? {}))
-    shardPaths = [...shardNames].sort().map((s) => path.join(folderPath, s))
+    for (const s of [...shardNames].sort()) {
+      if (typeof s !== 'string' || !s.trim()) continue
+      const candidate = path.resolve(resolvedRoot, s)
+      const rel = path.relative(resolvedRoot, candidate)
+      if (rel.startsWith('..') || path.isAbsolute(rel)) {
+        issues.push({
+          severity: 'error',
+          code: 'PATH_TRAVERSAL_BLOCKED',
+          message: `Ruta de shard rechazada fuera de la carpeta del modelo: ${s}`
+        })
+        continue
+      }
+      shardPaths.push(candidate)
+    }
   } else {
     shardPaths = entries
       .filter((e) => e.endsWith('.safetensors'))
@@ -193,11 +208,10 @@ export async function inspectHuggingFaceFolder(folderPath: string): Promise<Mode
       .map((e) => path.join(folderPath, e))
   }
 
-  if (shardPaths.length === 0) {
+  if (shardPaths.length === 0 && issues.length === 0) {
     throw new Error(`No se encontraron archivos .safetensors en la carpeta ${folderPath}`)
   }
 
-  const issues: ParserIssue[] = []
   const allTensors: TensorInfo[] = []
   let totalSize = 0
   let totalParams = 0
@@ -229,6 +243,10 @@ export async function inspectHuggingFaceFolder(folderPath: string): Promise<Mode
   const tokCfg = await readJson<Record<string, unknown>>(tokCfgPath, {})
   if (Object.keys(tokCfg).length > 0) kv['tokenizer_config.json'] = tokCfg
 
+  // Transformers 5 renombró torch_dtype a dtype y guarda la plantilla de chat en su propio archivo.
+  const dtype = config.dtype ?? config.torch_dtype
+  const jinja = await fs.readFile(path.join(folderPath, 'chat_template.jinja'), 'utf-8').catch(() => undefined)
+
   const archList = Array.isArray(config.architectures) ? config.architectures : undefined
   const arch =
     (typeof archList?.[0] === 'string' ? archList[0] : undefined) ??
@@ -240,7 +258,7 @@ export async function inspectHuggingFaceFolder(folderPath: string): Promise<Mode
     fileSize: totalSize,
     architecture: arch,
     modelName: path.basename(folderPath),
-    quantization: typeof config.torch_dtype === 'string' ? config.torch_dtype.toUpperCase() : undefined,
+    quantization: typeof dtype === 'string' ? dtype.toUpperCase() : undefined,
     contextLength:
       typeof config.max_position_embeddings === 'number' ? config.max_position_embeddings : undefined,
     blockCount: typeof config.num_hidden_layers === 'number' ? config.num_hidden_layers : undefined,
@@ -248,7 +266,7 @@ export async function inspectHuggingFaceFolder(folderPath: string): Promise<Mode
     headCount: typeof config.num_attention_heads === 'number' ? config.num_attention_heads : undefined,
     headCountKv: typeof config.num_key_value_heads === 'number' ? config.num_key_value_heads : undefined,
     vocabSize: typeof config.vocab_size === 'number' ? config.vocab_size : undefined,
-    chatTemplate: typeof tokCfg.chat_template === 'string' ? tokCfg.chat_template : undefined,
+    chatTemplate: (typeof tokCfg.chat_template === 'string' && tokCfg.chat_template) || jinja,
     license: typeof config.license === 'string' ? config.license : undefined,
     paramCount: totalParams,
     totalTensorBytes,

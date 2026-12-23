@@ -7,8 +7,10 @@ import { getOllamaVersion } from './ollamaApi'
 
 const execFileAsync = promisify(execFile)
 
-const PYTHON_PROBE_SCRIPT = `
-import json, sys, importlib.metadata
+/** No importa torch: cargarlo tarda varios segundos y esto se ejecuta al abrir la app y antes de cada trabajo. */
+export const PYTHON_PROBE_SCRIPT = `
+import ctypes, json, re, sys, sysconfig, importlib.metadata, importlib.util
+from pathlib import Path
 pkgs = ["torch", "transformers", "peft", "trl", "accelerate", "datasets", "mergekit", "safetensors", "transformer_lens", "bitsandbytes"]
 out = {"pythonVersion": sys.version.split()[0], "packages": {}, "cudaAvailable": False}
 for p in pkgs:
@@ -16,9 +18,23 @@ for p in pkgs:
         out["packages"][p] = importlib.metadata.version(p)
     except Exception:
         out["packages"][p] = None
+out["scriptsDirs"] = [sysconfig.get_path("scripts")]
 try:
-    import torch
-    out["cudaAvailable"] = bool(torch.cuda.is_available())
+    out["scriptsDirs"].append(sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user")))
+except Exception:
+    pass
+out["torchCudaBuild"] = False
+try:
+    root = Path(importlib.util.find_spec("torch").origin).parent
+    built = re.search(r"^cuda\\b[^=\\n]*=\\s*[\\x22\\x27](\\d+)", (root / "version.py").read_text(), re.M)
+    out["torchCudaBuild"] = bool(built)
+    if out["torchCudaBuild"]:
+        driver = ctypes.CDLL("nvcuda.dll" if sys.platform == "win32" else "libcuda.so.1")
+        count, version = ctypes.c_int(), ctypes.c_int()
+        driver.cuDriverGetVersion(ctypes.byref(version))
+        out["cudaAvailable"] = driver.cuInit(0) == 0 and driver.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+        # Dentro de la misma versión mayor, un controlador anterior sirve.
+        out["cudaAvailable"] = out["cudaAvailable"] and version.value // 1000 >= int(built.group(1))
 except Exception:
     pass
 print(json.dumps(out))
@@ -42,6 +58,15 @@ async function findExecutable(candidates: string[]): Promise<string | undefined>
   return undefined
 }
 
+/** pip instala mergekit-yaml junto al Python configurado, que a menudo no está en el PATH. */
+export function mergekitCandidates(scriptsDirs: string[], exeSuffix: string): string[] {
+  return [
+    ...scriptsDirs.map((d) => path.join(d, `mergekit-yaml${exeSuffix}`)),
+    `mergekit-yaml${exeSuffix}`,
+    'mergekit-yaml'
+  ]
+}
+
 export async function detectBackends(settings: AppSettings): Promise<BackendCapabilities> {
   const pythonCandidates = settings.pythonPath?.trim()
     ? [settings.pythonPath.trim()]
@@ -51,20 +76,23 @@ export async function detectBackends(settings: AppSettings): Promise<BackendCapa
   let pythonVersion: string | undefined
   let packages: Record<string, string | null> = {}
   let cudaAvailable = false
+  let scriptsDirs: string[] = []
 
   if (pythonExe) {
     try {
       const { stdout } = await execFileAsync(pythonExe, ['-c', PYTHON_PROBE_SCRIPT], {
-        timeout: 30000 // importar torch en frío puede tardar más de 6 s
+        timeout: 30000
       })
       const parsed = JSON.parse(stdout.trim()) as {
         pythonVersion?: string
         packages?: Record<string, string | null>
         cudaAvailable?: boolean
+        scriptsDirs?: string[]
       }
       pythonVersion = parsed.pythonVersion
       packages = parsed.packages ?? {}
       cudaAvailable = Boolean(parsed.cudaAvailable)
+      scriptsDirs = parsed.scriptsDirs ?? []
     } catch {
       // python probe failed
     }
@@ -79,13 +107,13 @@ export async function detectBackends(settings: AppSettings): Promise<BackendCapa
   llamaCandidates.push(`llama-quantize${exeSuffix}`, 'llama-quantize')
   const llamaQuantizePath = await findExecutable(llamaCandidates)
 
-  const mergekitYamlPath = await findExecutable([`mergekit-yaml${exeSuffix}`, 'mergekit-yaml'])
+  const mergekitYamlPath = await findExecutable(mergekitCandidates(scriptsDirs, exeSuffix))
   const ollamaCli = await findExecutable([`ollama${exeSuffix}`, 'ollama'])
   const ollamaSrv = await getOllamaVersion(settings.ollamaUrl)
 
   const hasTrainStack = Boolean(packages.torch && packages.transformers && packages.peft && packages.trl)
   const hasSaeStack = Boolean(packages.torch && packages.transformers)
-  const hasMerge = Boolean(mergekitYamlPath || packages.mergekit)
+  const hasMerge = Boolean(mergekitYamlPath)
 
   return {
     pythonPath: pythonExe,
@@ -180,13 +208,24 @@ export async function detectBackends(settings: AppSettings): Promise<BackendCapa
   }
 }
 
-export type PythonScriptKind = 'train' | 'train_qlora' | 'bake' | 'probe' | 'unlearn'
+export type PythonScriptKind = 'train' | 'train_qlora' | 'bake' | 'probe' | 'init' | 'unlearn'
+
+/** Tipo de trabajo y operación del Historial. Una sonda no crea ni cambia pesos: no deja revisión. */
+export const PYTHON_JOBS: Record<PythonScriptKind, { type: string; operation?: string }> = {
+  train: { type: 'train.python', operation: 'train.run' },
+  train_qlora: { type: 'train.python', operation: 'train.run' },
+  bake: { type: 'python.bake', operation: 'edit.bake' },
+  unlearn: { type: 'python.unlearn', operation: 'unlearn.run' },
+  init: { type: 'python.init', operation: 'model.init' },
+  probe: { type: 'python.probe' }
+}
 
 const SCRIPT_REQUIREMENTS: Record<PythonScriptKind, Array<keyof BackendCapabilities>> = {
   train: ['torch', 'transformers', 'peft', 'trl'],
   train_qlora: ['torch', 'transformers', 'peft', 'trl', 'bitsandbytes'],
   bake: ['torch', 'safetensors'],
   probe: ['torch', 'transformers'],
+  init: ['torch', 'transformers'],
   unlearn: ['torch', 'transformers', 'datasets']
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Copy, Eye, EyeOff, Radio, RefreshCw, Save } from 'lucide-react'
 import { formatBytes } from '../components/Common'
 import { useAppStore } from '../store'
@@ -40,13 +40,16 @@ export function SettingsWorkspace(): React.ReactElement {
       allowExternalCodeExec !== settings.permissions.allowExternalCodeExec ||
       allowPublish !== settings.permissions.allowPublish)
 
+  const portOk = (): boolean => {
+    if (Number.isInteger(localServerPort) && localServerPort >= 1024 && localServerPort <= 65535) return true
+    notify('err', 'El puerto debe estar entre 1024 y 65535')
+    return false
+  }
+
   const handleToggleServer = async (): Promise<void> => {
     try {
       if (!localServer?.running) {
-        if (!Number.isInteger(localServerPort) || localServerPort < 1024 || localServerPort > 65535) {
-          notify('err', 'El puerto debe estar entre 1024 y 65535')
-          return
-        }
+        if (!portOk()) return
         await window.nf.saveSettings({ localServerPort })
       }
       await toggleLocalServer(localServerPort)
@@ -61,8 +64,11 @@ export function SettingsWorkspace(): React.ReactElement {
     notify('ok', 'Token copiado')
   }
 
+  // Los ajustes también cambian al iniciar la API o el tema: no pisar lo que aún no se ha guardado.
+  const synced = useRef(false)
   useEffect(() => {
-    if (!settings) return
+    if (!settings || (synced.current && dirty)) return
+    synced.current = true
     setOllamaModelsDir(settings.ollamaModelsDir)
     setOllamaUrl(settings.ollamaUrl)
     setLlamaCppDir(settings.llamaCppDir)
@@ -75,8 +81,9 @@ export function SettingsWorkspace(): React.ReactElement {
   }, [settings])
 
   const handleSave = async (): Promise<void> => {
+    if (!portOk()) return
     try {
-      await window.nf.saveSettings({
+      const saved = await window.nf.saveSettings({
       ollamaModelsDir,
       ollamaUrl,
       llamaCppDir,
@@ -89,6 +96,7 @@ export function SettingsWorkspace(): React.ReactElement {
         allowPublish
       }
     })
+      useAppStore.setState({ settings: { ...settings, ...saved } })
       await refreshAll()
       notify('ok', 'Ajustes y permisos guardados')
     } catch (err) {
@@ -109,19 +117,19 @@ export function SettingsWorkspace(): React.ReactElement {
         <div className="row">
           <div className="seg-tabs">
             <button
-              className={`seg-tab ${tab === 'general' ? 'active' : ''}`}
+              className={`seg-tab ${tab === 'general' ? 'active' : ''}`} aria-pressed={tab === 'general'}
               onClick={() => setTab('general')}
             >
               General
             </button>
             <button
-              className={`seg-tab ${tab === 'api' ? 'active' : ''}`}
+              className={`seg-tab ${tab === 'api' ? 'active' : ''}`} aria-pressed={tab === 'api'}
               onClick={() => setTab('api')}
             >
               API
             </button>
             <button
-              className={`seg-tab ${tab === 'capabilities' ? 'active' : ''}`}
+              className={`seg-tab ${tab === 'capabilities' ? 'active' : ''}`} aria-pressed={tab === 'capabilities'}
               onClick={() => setTab('capabilities')}
             >
               Hardware
@@ -212,7 +220,7 @@ export function SettingsWorkspace(): React.ReactElement {
               </div>
             </div>
             <div className="row">
-              <input
+              <input aria-label="Puerto de la API local"
                 className="input mono"
                 type="number"
                 style={{ width: 90 }}
@@ -330,6 +338,8 @@ export function SettingsWorkspace(): React.ReactElement {
               <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }} className="muted">
                 Python: {backends.pythonVersion || 'No'} · Torch: {backends.torch || 'No'} · Transformers:{' '}
                 {backends.transformers || 'No'} · PEFT: {backends.peft || 'No'} · TRL: {backends.trl || 'No'} ·
+                bitsandbytes: {backends.bitsandbytes || 'No'} · mergekit: {backends.mergekitYamlPath ? 'Sí' : 'No'} ·
+                llama-quantize: {backends.llamaQuantizePath ? 'Sí' : 'No'} ·
                 TransformerLens: {backends.transformerLens || 'No'} · CUDA: {backends.cudaAvailable ? 'Sí' : 'No'} ·
                 Ollama: {backends.ollamaServerVersion || 'Offline'}
               </div>

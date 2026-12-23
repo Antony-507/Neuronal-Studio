@@ -23,6 +23,19 @@ export function formatParams(n: number): string {
   return String(n)
 }
 
+/** Fila de tabla que se activa con clic, Intro o Espacio. Los botones de dentro conservan su propia tecla. */
+export function rowAction(run: () => void): React.HTMLAttributes<HTMLTableRowElement> {
+  return {
+    tabIndex: 0,
+    onClick: run,
+    onKeyDown: (e) => {
+      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+      e.preventDefault()
+      run()
+    }
+  }
+}
+
 export function PageHeader({
   title,
   subtitle,

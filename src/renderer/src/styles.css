@@ -1110,3 +1110,7 @@ label.field-label {
 [data-theme='light'] .brand-logo {
   filter: invert(1);
 }
+
+.requirements {
+  margin-bottom: 4px;
+}

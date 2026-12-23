@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Loader2, Sliders } from 'lucide-react'
 import type { TensorInfo } from '../../../shared/types'
-import { EmptyState, formatBytes } from '../components/Common'
+import { EmptyState, formatBytes, rowAction } from '../components/Common'
 import { Histogram } from '../components/Visuals'
 import { useAppStore } from '../store'
 
@@ -41,6 +41,13 @@ export function NeuralExplorer(): React.ReactElement {
       return a.name.localeCompare(b.name)
     })
   }, [inspection, search, sortBy])
+
+  // Al filtrar u ordenar se vuelve arriba: la posición anterior puede quedar fuera de la lista.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0, 0)
+    setScrollTop(0)
+  }, [search, sortBy, selectedModelId])
 
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 3)
   const visibleCount = Math.ceil(VIEWPORT_HEIGHT / ROW_HEIGHT) + 6
@@ -92,20 +99,20 @@ export function NeuralExplorer(): React.ReactElement {
     <>
       <div className="workspace-header">
         <div>
-          <h1 className="workspace-title">Neural Explorer</h1>
+          <h2 className="workspace-title">Neural Explorer</h2>
           <p className="workspace-subtitle">
             {model.name} · {filtered.length.toLocaleString('es-ES')} de {inspection.tensors.length.toLocaleString('es-ES')} tensores
           </p>
         </div>
         <div className="row">
-          <input
+          <input aria-label="Filtrar tensores"
             className="input"
             style={{ minWidth: 240 }}
             placeholder="Filtrar tensor (ej. blk.0.attn_q)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+          <select aria-label="Ordenar tensores" className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
             <option value="name">Orden: Nombre</option>
             <option value="bytes">Orden: Tamaño</option>
             <option value="elements">Orden: Parámetros</option>
@@ -115,6 +122,7 @@ export function NeuralExplorer(): React.ReactElement {
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div
+          ref={scrollRef}
           style={{
             height: VIEWPORT_HEIGHT,
             overflowY: 'auto',
@@ -142,10 +150,11 @@ export function NeuralExplorer(): React.ReactElement {
                       cursor: 'pointer',
                       background: selectedTensor?.name === t.name ? 'var(--accent-soft)' : undefined
                     }}
-                    onClick={() => {
+                    {...rowAction(() => {
                       setPropertySelection(null)
                       setSelectedTensor(t, true)
-                    }}
+                    })}
+                    aria-current={selectedTensor?.name === t.name || undefined}
                   >
                     <td className="mono">{t.name}</td>
                     <td className="mono">[{t.dims.join('×')}]</td>
@@ -243,7 +252,7 @@ export function NeuralExplorer(): React.ReactElement {
         </summary>
         <div className="disclosure-body">
           <div className="row">
-            <select
+            <select aria-label="Segundo modelo"
               className="select"
               value={compareModelId}
               onChange={(e) => {
@@ -261,7 +270,7 @@ export function NeuralExplorer(): React.ReactElement {
                   </option>
                 ))}
             </select>
-            <input
+            <input aria-label="Tensor del segundo modelo"
               className="input"
               style={{ flex: 1 }}
               placeholder="Nombre del tensor (vacío = tensor seleccionado)"

@@ -26,7 +26,7 @@ export function ModelInspector(): React.ReactElement {
           {INSPECT_TABS.map((t) => (
             <button
               key={t.id}
-              className={`seg-tab ${workspace === t.id ? 'active' : ''}`}
+              className={`seg-tab ${workspace === t.id ? 'active' : ''}`} aria-pressed={workspace === t.id}
               onClick={() => setWorkspace(t.id)}
               title={t.hint}
             >

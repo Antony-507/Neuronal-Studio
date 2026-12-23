@@ -164,7 +164,7 @@ export function VersionControl(): React.ReactElement {
           </summary>
           <div className="disclosure-body">
             <div className="row" style={{ marginBottom: 8 }}>
-              <select className="select" value={revA} onChange={(e) => setRevA(e.target.value)}>
+              <select aria-label="Revisión A" className="select" value={revA} onChange={(e) => setRevA(e.target.value)}>
                 <option value="">Revisión A...</option>
                 {revisions.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -172,7 +172,7 @@ export function VersionControl(): React.ReactElement {
                   </option>
                 ))}
               </select>
-              <select className="select" value={revB} onChange={(e) => setRevB(e.target.value)}>
+              <select aria-label="Revisión B" className="select" value={revB} onChange={(e) => setRevB(e.target.value)}>
                 <option value="">Revisión B...</option>
                 {revisions.map((r) => (
                   <option key={r.id} value={r.id}>

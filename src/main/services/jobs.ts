@@ -160,6 +160,9 @@ export class JobManager {
 
   private async persist(): Promise<void> {
     if (!this.storePath) return
-    await writeJsonAtomic(this.storePath, this.jobs)
+    // El historial es secundario: si no se puede guardar, los trabajos deben seguir y avisar a la interfaz.
+    await writeJsonAtomic(this.storePath, this.jobs).catch((err: Error) =>
+      console.error(`No se pudo guardar jobs.json: ${err.message}`)
+    )
   }
 }

@@ -287,9 +287,17 @@ export class ProjectService {
   async getNeuralIR(revisionId?: string): Promise<NeuralIR | null> {
     const proj = this.currentProject
     if (!proj) return null
-    const targetRev = revisionId || proj.activeRevisionId
-    if (!targetRev) return null
-    return readJson<NeuralIR | null>(path.join(proj.rootPath, 'ir', `${targetRev}.json`), null)
+    // Solo vincular un modelo escribe un IR; las revisiones posteriores heredan el de su antecesora.
+    const seen = new Set<string>()
+    let rev = revisionId || proj.activeRevisionId
+    while (rev && !seen.has(rev)) {
+      seen.add(rev)
+      const ir = await readJson<NeuralIR | null>(path.join(proj.rootPath, 'ir', `${rev}.json`), null)
+      if (ir) return ir
+      const record = await readJson<RevisionRecord | null>(path.join(proj.rootPath, 'revisions', `${rev}.json`), null)
+      rev = record?.parents[0]
+    }
+    return null
   }
 
   async getKnowledgeGraph(): Promise<KnowledgeGraphData> {

@@ -185,7 +185,7 @@ export function PublishCenter(): React.ReactElement {
           <div className="card-header">
             <h3 className="card-title">README / Model Card</h3>
           </div>
-          <textarea
+          <textarea aria-label="Model Card"
             className="textarea textarea-mono"
             rows={11}
             style={{ width: '100%' }}

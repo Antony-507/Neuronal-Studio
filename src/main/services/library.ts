@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
 import type { ModelInspection, ModelRecord, OllamaManifestRecord } from '../../shared/types'
-import { ensureDir, readJson, writeJsonAtomic } from './atomic'
+import { ensureDir, normPathKey, readJson, writeJsonAtomic } from './atomic'
 import { detectModelFormatByMagic, inspectGgufFile } from './gguf'
 import { inspectHuggingFaceFolder, inspectSafetensorsFile } from './safetensors'
 
@@ -42,14 +42,36 @@ export class ModelLibrary {
   async removeRecord(id: string): Promise<void> {
     this.records = this.records.filter((r) => r.id !== id)
     await writeJsonAtomic(this.libraryPath, this.records)
-    const inspFile = path.join(this.inspectionsDir, `${id}.json`)
-    await fs.unlink(inspFile).catch(() => {})
+    await this.removeInspection(id)
+  }
+
+  private async removeInspection(id: string): Promise<void> {
+    await fs.unlink(path.join(this.inspectionsDir, `${id}.json`)).catch(() => {})
+  }
+
+  private findImported(primaryPath: string): ModelRecord | undefined {
+    const key = normPathKey(primaryPath)
+    return this.records.find((r) => r.source !== 'ollama-manifest' && normPathKey(r.primaryPath) === key)
+  }
+
+  /** Por manifiesto y no por blob: un modelo derivado comparte los pesos con su base. */
+  private findOllama(manifestPath: string): ModelRecord | undefined {
+    const key = normPathKey(manifestPath)
+    return this.records.find(
+      (r) => r.source === 'ollama-manifest' && r.relatedPaths[0] !== undefined && normPathKey(r.relatedPaths[0]) === key
+    )
+  }
+
+  private async upsertRecord(record: ModelRecord): Promise<void> {
+    this.records = [record, ...this.records.filter((r) => r.id !== record.id)]
+    await writeJsonAtomic(this.libraryPath, this.records)
   }
 
   async importFile(filePath: string): Promise<{ record: ModelRecord; inspection?: ModelInspection }> {
     const stat = await fs.stat(filePath)
     const detected = await detectModelFormatByMagic(filePath)
-    const id = crypto.randomUUID()
+    const existing = this.findImported(filePath)
+    const id = existing?.id ?? crypto.randomUUID()
     const baseName = path.basename(filePath)
 
     if (detected.format === 'pytorch-unsupported' || detected.format === 'onnx-planned' || detected.format === 'unknown') {
@@ -67,8 +89,8 @@ export class ModelLibrary {
         issueCount: 1,
         inspectionError: detected.detail
       }
-      this.records.unshift(record)
-      await writeJsonAtomic(this.libraryPath, this.records)
+      await this.removeInspection(id)
+      await this.upsertRecord(record)
       return { record }
     }
 
@@ -98,14 +120,14 @@ export class ModelLibrary {
     }
 
     await writeJsonAtomic(path.join(this.inspectionsDir, `${id}.json`), inspection)
-    this.records.unshift(record)
-    await writeJsonAtomic(this.libraryPath, this.records)
+    await this.upsertRecord(record)
     return { record, inspection }
   }
 
   async importFolder(folderPath: string): Promise<{ record: ModelRecord; inspection: ModelInspection }> {
     const inspection = await inspectHuggingFaceFolder(folderPath)
-    const id = crypto.randomUUID()
+    const existing = this.findImported(folderPath)
+    const id = existing?.id ?? crypto.randomUUID()
     const related = [
       ...(inspection.shards ?? []),
       ...(inspection.auxiliaryFiles ?? [])
@@ -130,13 +152,14 @@ export class ModelLibrary {
       issueCount: inspection.issues.length
     }
     await writeJsonAtomic(path.join(this.inspectionsDir, `${id}.json`), inspection)
-    this.records.unshift(record)
-    await writeJsonAtomic(this.libraryPath, this.records)
+    await this.upsertRecord(record)
     return { record, inspection }
   }
 
   async importOllamaManifest(m: OllamaManifestRecord): Promise<{ record: ModelRecord; inspection?: ModelInspection }> {
-    const id = crypto.randomUUID()
+    const primary = m.modelBlobPath || m.manifestPath
+    const existing = this.findOllama(m.manifestPath)
+    const id = existing?.id ?? crypto.randomUUID()
     const related = [m.manifestPath, ...m.layers.map((l) => l.blobPath)]
     const modelLayer = m.layers.find((l) => l.mediaType === 'application/vnd.ollama.image.model')
     const expectedSha256 = modelLayer?.digest.startsWith('sha256:')
@@ -163,15 +186,23 @@ export class ModelLibrary {
       inspectionError = 'El manifiesto no contiene capa de pesos principal'
     }
 
+    // Los blobs de Ollama se nombran por su hash: mismo digest y legible, mismo contenido.
+    const verified =
+      inspection !== undefined &&
+      existing?.hashStatus === 'verified' &&
+      expectedSha256 !== undefined &&
+      existing.expectedSha256 === expectedSha256
+
     const record: ModelRecord = {
       id,
       name: m.fullName,
       format: inspection?.format ?? 'ollama',
       source: 'ollama-manifest',
-      primaryPath: m.modelBlobPath || m.manifestPath,
+      primaryPath: primary,
       relatedPaths: related,
       totalBytes: m.totalSize,
-      hashStatus: 'unverified',
+      hashStatus: verified ? 'verified' : 'unverified',
+      sha256: verified ? existing.sha256 : undefined,
       expectedSha256,
       architecture: inspection?.architecture,
       paramCount: inspection?.paramCount ?? 0,
@@ -191,10 +222,11 @@ export class ModelLibrary {
       if (m.system) inspection.kv['ollama.system'] = m.system
       if (m.params) inspection.kv['ollama.params'] = m.params
       await writeJsonAtomic(path.join(this.inspectionsDir, `${id}.json`), inspection)
+    } else {
+      await this.removeInspection(id)
     }
 
-    this.records.unshift(record)
-    await writeJsonAtomic(this.libraryPath, this.records)
+    await this.upsertRecord(record)
     return { record, inspection }
   }
 }

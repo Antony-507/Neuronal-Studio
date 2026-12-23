@@ -21,17 +21,28 @@ const PLANNED_PROFILES = [
 ]
 
 export function ExportCenter(): React.ReactElement {
-  const { models, selectedModelId, inspections, activeSteerPrompt, project, setWorkspace, notify } = useAppStore()
+  const { models, selectedModelId, activeSteerPrompt, project, setWorkspace, refreshProjectData, notify } = useAppStore()
   const model = models.find((m) => m.id === selectedModelId) ?? null
-  const inspection = selectedModelId ? inspections[selectedModelId] : undefined
 
   const [fromRef, setFromRef] = useState('')
   const [systemPrompt, setSystemPrompt] = useState(activeSteerPrompt)
+  const [temperature, setTemperature] = useState('')
+  const [topP, setTopP] = useState('')
+  const [numCtx, setNumCtx] = useState('')
+  const [template, setTemplate] = useState('')
   const [modelfileText, setModelfileText] = useState('')
   const [savedNote, setSavedNote] = useState('')
 
   useEffect(() => setSystemPrompt(activeSteerPrompt), [activeSteerPrompt])
   useEffect(() => setFromRef(model?.ollamaRef || model?.primaryPath || ''), [model?.id, model?.ollamaRef, model?.primaryPath])
+
+  /** Un campo vacío no se escribe: Ollama usa el valor del modelo. */
+  const optional = (v: string): number | undefined => (v.trim() ? Number(v) : undefined)
+
+  const recordExport = async (operation: string, summary: string, path: string): Promise<void> => {
+    await window.nf.projectCreateRevision({ operation, summary, data: { path } })
+    await refreshProjectData()
+  }
 
   const handleGenerateModelfile = async (): Promise<void> => {
     if (!fromRef.trim()) {
@@ -42,13 +53,17 @@ export function ExportCenter(): React.ReactElement {
       const txt = await window.nf.buildModelfile({
         from: fromRef.trim(),
         system: systemPrompt,
-        template: inspection?.chatTemplate,
+        template,
+        temperature: optional(temperature),
+        topP: optional(topP),
+        numCtx: optional(numCtx),
         license: model?.license
       })
       setModelfileText(txt)
       if (project) {
         const p = await window.nf.projectWriteArtifact({ subdir: 'exports', filename: 'Modelfile', content: txt })
         setSavedNote(`Guardado en ${p}`)
+        await recordExport('export.modelfile', `Modelfile de ${fromRef.trim()}`, p)
         notify('ok', 'Modelfile generado y guardado')
       } else {
         const p = await window.nf.saveTextDialog({ title: 'Guardar Modelfile', defaultPath: 'Modelfile', content: txt })
@@ -76,6 +91,7 @@ export function ExportCenter(): React.ReactElement {
         filename: `neuralir_${ir.revision_id}.json`,
         content: JSON.stringify(ir, null, 2)
       })
+      await recordExport('export.neuralir', 'NeuralIR exportado', p)
       notify('ok', `NeuralIR exportado a ${p}`)
     } catch (err) {
       notify('err', (err as Error).message)
@@ -152,6 +168,40 @@ export function ExportCenter(): React.ReactElement {
             />
           </label>
         </div>
+        <div className="grid-3" style={{ marginBottom: 8 }}>
+          <label className="field-label">
+            Temperatura
+            <input className="input" type="number" min={0} step={0.1} placeholder="La del modelo" value={temperature} onChange={(e) => setTemperature(e.target.value)} />
+          </label>
+          <label className="field-label">
+            Top P
+            <input className="input" type="number" min={0} max={1} step={0.05} placeholder="El del modelo" value={topP} onChange={(e) => setTopP(e.target.value)} />
+          </label>
+          <label className="field-label">
+            Contexto (num_ctx)
+            <input className="input" type="number" min={1} step={1024} placeholder="El del modelo" value={numCtx} onChange={(e) => setNumCtx(e.target.value)} />
+          </label>
+        </div>
+        <details className="disclosure" style={{ marginBottom: 8 }}>
+          <summary>
+            <span>Plantilla de Ollama (opcional)</span>
+            <span className="muted" style={{ fontSize: 11 }}>{template.trim() ? 'Personalizada' : 'La del modelo'}</span>
+          </summary>
+          <div className="disclosure-body">
+            <textarea
+              className="textarea textarea-mono"
+              rows={4}
+              style={{ width: '100%' }}
+              aria-label="Plantilla de Ollama"
+              placeholder="{{ if .System }}{{ .System }}{{ end }}{{ .Prompt }}"
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+            />
+            <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+              Usa el formato de Ollama, no el de Hugging Face. Vacía, Ollama usa la plantilla del modelo.
+            </div>
+          </div>
+        </details>
         {savedNote && <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>{savedNote}</div>}
         {modelfileText && (
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}>
@@ -163,6 +213,7 @@ export function ExportCenter(): React.ReactElement {
             className="textarea textarea-mono"
             rows={8}
             style={{ width: '100%' }}
+            aria-label="Modelfile generado"
             value={modelfileText}
             onChange={(e) => setModelfileText(e.target.value)}
           />

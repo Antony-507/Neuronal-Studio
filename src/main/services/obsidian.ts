@@ -23,13 +23,23 @@ const BRAIN_FOLDERS = [
   '09-Releases'
 ]
 
-function buildFrontmatter(fields: Record<string, unknown>): string {
+const MAX_NOTE_BYTES = 5 * 1024 * 1024 // 5 MB max Markdown note size
+
+function formatYamlScalar(v: unknown): string {
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  if (v === null || v === undefined) return '""'
+  const s = String(v)
+  if (/^[a-zA-Z0-9._/-]+$/.test(s)) return s
+  return JSON.stringify(s)
+}
+
+export function buildFrontmatter(fields: Record<string, unknown>): string {
   const lines = ['---', 'schema: neuralforge.note/v1']
   for (const [k, v] of Object.entries(fields)) {
     if (Array.isArray(v)) {
       lines.push(`${k}: [${v.map((x) => JSON.stringify(x)).join(', ')}]`)
     } else {
-      lines.push(`${k}: ${v}`)
+      lines.push(`${k}: ${formatYamlScalar(v)}`)
     }
   }
   lines.push('---', '')
@@ -181,11 +191,15 @@ async function listMarkdownRelative(dir: string, base: string): Promise<string[]
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true })
     for (const e of entries) {
+      if (e.isSymbolicLink()) continue
       const full = path.join(dir, e.name)
       if (e.isDirectory()) {
         out.push(...(await listMarkdownRelative(full, base)))
       } else if (e.isFile() && e.name.endsWith('.md')) {
-        out.push(path.relative(base, full))
+        const st = await fs.stat(full)
+        if (st.size <= MAX_NOTE_BYTES) {
+          out.push(path.relative(base, full))
+        }
       }
     }
   } catch {
@@ -255,9 +269,22 @@ export async function syncObsidianNonConflicting(
   let pulledFromVault = 0
   const conflicts: string[] = []
 
+  const resolvedBrain = path.resolve(brainRoot)
+  const resolvedVault = path.resolve(externalVaultDir)
+
   for (const item of items) {
-    const localPath = path.join(brainRoot, item.relativePath)
-    const extPath = path.join(externalVaultDir, item.relativePath)
+    const localPath = path.resolve(resolvedBrain, item.relativePath)
+    const extPath = path.resolve(resolvedVault, item.relativePath)
+    const relLocal = path.relative(resolvedBrain, localPath)
+    const relExt = path.relative(resolvedVault, extPath)
+    if (
+      relLocal.startsWith('..') ||
+      path.isAbsolute(relLocal) ||
+      relExt.startsWith('..') ||
+      path.isAbsolute(relExt)
+    ) {
+      continue
+    }
 
     if (item.status === 'conflict') {
       conflicts.push(item.relativePath)

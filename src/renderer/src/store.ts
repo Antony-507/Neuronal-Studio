@@ -40,6 +40,8 @@ const EMPTY_EDITS: EditsDocument = {
 interface AppState {
   workspace: WorkspaceId
   setWorkspace: (w: WorkspaceId) => void
+  arenaMode: 'chat' | 'ab' | 'batch'
+  setArenaMode: (m: AppState['arenaMode']) => void
 
   // Calm layout controls
   sidebarCollapsed: boolean
@@ -95,6 +97,7 @@ interface AppState {
   toasts: ToastMessage[]
   notify: (kind: ToastMessage['kind'], text: string) => void
 
+  setModels: (models: ModelRecord[]) => void
   refreshAll: () => Promise<void>
   refreshBackends: () => Promise<void>
   projectDialogOpen: boolean
@@ -114,9 +117,15 @@ export function friendlyError(message: string): string {
   return msg
 }
 
+const NO_REVISION_JOBS = new Set(['tensor.stats', 'hash.verify', 'python.probe'])
+/** Descarta la respuesta atrasada de una lectura anterior del proyecto. */
+let projectDataSeq = 0
+
 export const useAppStore = create<AppState>((set, get) => ({
   workspace: 'model-hub',
   setWorkspace: (workspace) => set({ workspace }),
+  arenaMode: 'chat',
+  setArenaMode: (arenaMode) => set({ arenaMode }),
 
   projectDialogOpen: false,
   setProjectDialogOpen: (projectDialogOpen) => set({ projectDialogOpen }),
@@ -285,7 +294,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch (err) {
       get().notify('err', (err as Error).message)
-      set({ localServer: await window.nf.localServerStatus() })
+      set({ localServer: await window.nf.localServerStatus(), settings: await window.nf.getSettings() })
     }
   },
 
@@ -322,6 +331,20 @@ export const useAppStore = create<AppState>((set, get) => ({
     }, kind === 'err' ? 8000 : 4000)
   },
 
+  /** Al reimportar se reutiliza el id: lo ya leído de ese modelo deja de valer. */
+  setModels: (models) => {
+    const before = new Map(get().models.map((m) => [m.id, m.importedAt]))
+    const stale = new Set(models.filter((m) => before.has(m.id) && before.get(m.id) !== m.importedAt).map((m) => m.id))
+    set((s) => ({
+      models,
+      inspections: Object.fromEntries(Object.entries(s.inspections).filter(([id]) => !stale.has(id))),
+      tensorStats: Object.fromEntries(Object.entries(s.tensorStats).filter(([key]) => !stale.has(key.split('::')[0])))
+    }))
+    for (const id of [get().selectedModelId, get().comparisonModelId]) {
+      if (id && stale.has(id)) void get().ensureInspection(id)
+    }
+  },
+
   refreshAll: async () => {
     const [models, settings, systemInfo, backends, jobs, project, localServer] = await Promise.all([
       window.nf.libraryList(),
@@ -333,8 +356,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.nf.localServerStatus()
     ])
     document.documentElement.setAttribute('data-theme', settings.theme)
-    set({ models, settings, systemInfo, backends, jobs, project, localServer })
-    if (project) {
+    get().setModels(models)
+    set({ settings, systemInfo, backends, jobs, localServer })
+    if (project || get().project) {
       await get().refreshProjectData()
     }
     const curSel = get().selectedModelId
@@ -405,18 +429,45 @@ export const useAppStore = create<AppState>((set, get) => ({
       set((s) => ({ tensorStats: { ...s.tensorStats, [`${res.modelId}::${res.tensorName}`]: res } }))
     }
     if ((job.type === 'hash.verify' || job.type === 'quantize.gguf') && job.status === 'committed') {
-      void window.nf.libraryList().then((models) => set({ models }))
+      void window.nf.libraryList().then((models) => get().setModels(models))
+    }
+    // Estos trabajos pueden crear una revisión. Las ediciones no se releen: podría haber una sin guardar.
+    if (job.status === 'committed' && get().project && !NO_REVISION_JOBS.has(job.type)) {
+      const seq = ++projectDataSeq
+      void Promise.all([window.nf.projectCurrent(), window.nf.projectRevisions(), window.nf.projectReadAudit()]).then(
+        ([project, revisions, audit]) => {
+          if (seq === projectDataSeq && project?.rootPath === get().project?.rootPath) set({ project, revisions, audit })
+        }
+      )
     }
   },
 
   refreshProjectData: async () => {
+    projectDataSeq++
     const [project, revisions, audit, editsDoc] = await Promise.all([
       window.nf.projectCurrent(),
       window.nf.projectRevisions(),
       window.nf.projectReadAudit(),
       window.nf.projectGetEdits()
     ])
-    set({ project, revisions, audit, editsDoc })
+    const before = get()
+    if (!project && !before.project) {
+      set({ revisions, audit }) // sin proyecto, las ediciones viven solo en memoria
+      return
+    }
+    if (before.project?.rootPath === project?.rootPath) {
+      set({ project, revisions, audit, editsDoc })
+      return
+    }
+    // Otro proyecto: el historial de Deshacer pertenece al anterior.
+    set({ project, revisions, audit, editsDoc, editsHistoryPast: [], editsHistoryFuture: [] })
+    const inMemory = before.editsDoc.operations.length + before.editsDoc.snapshots.length
+    if (!project || before.project || inMemory === 0) return
+    if (editsDoc.operations.length > 0) {
+      get().notify('info', 'El proyecto ya tiene ediciones: se descartaron las que estaban solo en memoria.')
+      return
+    }
+    set({ editsDoc: await window.nf.projectSaveEdits({ ...before.editsDoc, snapshots: [...before.editsDoc.snapshots, ...editsDoc.snapshots] }) })
   },
 
   setTheme: async (theme) => {

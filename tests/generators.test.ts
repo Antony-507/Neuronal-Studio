@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { EditsDocument } from '../src/shared/types'
 import {
   buildBakeEditsPythonScript,
+  buildInitModelPythonScript,
   buildMergekitYaml,
   buildOpenUnlearningScript,
   buildTrlTrainScript,
   buildTransformerLensProbeScript
 } from '../src/main/services/exporters'
+import { buildFrontmatter } from '../src/main/services/obsidian'
 
 describe('buildMergekitYaml', () => {
   it('SLERP usa parametro global t y base_model', () => {
@@ -88,5 +90,23 @@ describe('revisión: robustez de scripts', () => {
   it('la sonda no exige accelerate en CPU', () => {
     const py = buildTransformerLensProbeScript({ modelPath: 'm', cleanPrompt: 'a' })
     expect(py).toContain('device_map="auto" if torch.cuda.is_available() else None')
+  })
+  it('M07 inicializa checkpoint SafeTensors y verifica descenso de pérdida', () => {
+    const py = buildInitModelPythonScript({
+      configJson: JSON.stringify({ vocab_size: 512, hidden_size: 64, num_hidden_layers: 2, num_attention_heads: 4, num_key_value_heads: 2, intermediate_size: 128, max_position_embeddings: 128 }),
+      outputDir: './init_out',
+      smokeSteps: 6
+    })
+    expect(py).toContain('safe_serialization=True')
+    expect(py).toContain('overfit_verified')
+  })
+  it('escapa escalares YAML con dos puntos o barras invertidas en frontmatter Obsidian', () => {
+    const fm = buildFrontmatter({
+      id: 'model.1',
+      model_ref: 'gemma4:latest',
+      source_path: 'C:\\Users\\test\\m.gguf'
+    })
+    expect(fm).toContain('model_ref: "gemma4:latest"')
+    expect(fm).toContain('source_path: "C:\\\\Users\\\\test\\\\m.gguf"')
   })
 })

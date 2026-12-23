@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy; runpy.run_path(os.path.join(os.environ.get('CLAUDE_PROJECT_DIR') or '.', 'scripts', 'relevo.py'), run_name='__main__')\"",
+            "timeout": 1500,
+            "statusMessage": "Relevo: comprobando si le toca a Antigravity"
+          }
+        ]
+      }
+    ]
+  }
+}

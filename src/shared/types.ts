@@ -477,6 +477,8 @@ export interface DatasetReport {
   provenance: string
   totalRows: number
   duplicateRows: number
+  /** Líneas JSONL descartadas por no ser un objeto JSON válido. */
+  invalidRows?: number
   fields: string[]
   sampleRows?: Record<string, unknown>[]
   sensitiveFindings: { type: string; count: number }[]

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { FolderOpen, HardDriveDownload, Network, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { HardwareFitResult, MemoryEstimate, ModelRecord, OllamaManifestRecord } from '../../../shared/types'
-import { EmptyState, formatBytes, formatParams } from '../components/Common'
+import { EmptyState, formatBytes, formatParams, rowAction } from '../components/Common'
 import { HardwareFitPill } from '../components/Visuals'
 import { RunRequirements } from '../components/RunRequirements'
 import { useAppStore } from '../store'
@@ -262,14 +262,14 @@ export function ModelHub(): React.ReactElement {
 
       {models.length > 0 && (
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <input
+          <input aria-label="Buscar modelo"
             className="input"
             style={{ minWidth: 280 }}
             placeholder="Buscar modelo, arquitectura, quant o licencia..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="seg-tabs" role="tablist" aria-label="Filtro de formato">
+          <div className="seg-tabs" role="group" aria-label="Filtro de formato">
             {[
               { id: '', label: 'Todos' },
               { id: 'gguf', label: 'GGUF' },
@@ -278,7 +278,7 @@ export function ModelHub(): React.ReactElement {
             ].map((f) => (
               <button
                 key={f.id}
-                className={`seg-tab ${filterFormat === f.id ? 'active' : ''}`}
+                className={`seg-tab ${filterFormat === f.id ? 'active' : ''}`} aria-pressed={filterFormat === f.id}
                 onClick={() => setFilterFormat(f.id)}
               >
                 {f.label}
@@ -324,7 +324,8 @@ export function ModelHub(): React.ReactElement {
                 return (
                   <tr
                     key={m.id}
-                    onClick={() => void selectModel(m.id)}
+                    {...rowAction(() => void selectModel(m.id))}
+                    aria-current={isSelected || undefined}
                     style={{
                       cursor: 'pointer',
                       background: isSelected ? 'var(--accent-soft)' : undefined
@@ -420,7 +421,7 @@ export function ModelHub(): React.ReactElement {
             </span>
             <div className="row" style={{ gap: 6 }}>
               <span className="muted" style={{ fontSize: 11.5 }}>Contexto (num_ctx):</span>
-              <select
+              <select aria-label="Contexto en tokens"
                 className="select"
                 style={{ padding: '3px 8px', fontSize: 11.5 }}
                 value={ctxSim}

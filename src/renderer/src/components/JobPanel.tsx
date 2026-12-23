@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Activity, ChevronDown, ChevronUp, Cpu, Radio } from 'lucide-react'
-import { formatBytes } from './Common'
+import { formatBytes, rowAction } from './Common'
 import { useAppStore } from '../store'
 
 const STATUS_ES: Record<string, string> = {
@@ -117,10 +117,10 @@ export function JobPanel(): React.ReactElement {
                       key={j.id}
                       style={{ cursor: 'pointer' }}
                       title="Ver log de este trabajo"
-                      onClick={() => {
+                      {...rowAction(() => {
                         setLogJobId(j.id)
                         setBottomTab('logs')
-                      }}
+                      })}
                     >
                       <td>{j.title}</td>
                       <td>
@@ -168,7 +168,7 @@ export function JobPanel(): React.ReactElement {
               <div className="muted">Sin logs de trabajos todavía.</div>
             ) : (
               <>
-                <select className="select" style={{ marginBottom: 8 }} value={logJob?.id} onChange={(e) => setLogJobId(e.target.value)}>
+                <select className="select" aria-label="Trabajo" style={{ marginBottom: 8 }} value={logJob?.id} onChange={(e) => setLogJobId(e.target.value)}>
                   {jobs.map((j) => (
                     <option key={j.id} value={j.id}>
                       {j.title} · {STATUS_ES[j.status] ?? j.status}

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Zap } from 'lucide-react'
 import type { HardwareFitResult, ModelInspection } from '../../../shared/types'
-import { EmptyState, Requirements, formatBytes } from '../components/Common'
+import { EmptyState, Requirements, formatBytes, rowAction } from '../components/Common'
 import { HardwareFitPill } from '../components/Visuals'
 import { useAppStore } from '../store'
 
 const QUANT_PROFILES = [
+  { name: 'Q2_K', bpw: 3.16, desc: 'Mínimo tamaño; pérdida de calidad notable' },
+  { name: 'Q3_K_M', bpw: 4, desc: 'Para poca memoria; pierde calidad frente a Q4' },
   { name: 'Q4_K_M', bpw: 4.85, desc: 'Equilibrio recomendado calidad / VRAM' },
   { name: 'Q4_0', bpw: 4.5, desc: '4 bits clásico por bloques de 32' },
   { name: 'Q5_K_M', bpw: 5.65, desc: 'Alta retención semántica con huella moderada' },
@@ -113,7 +115,7 @@ export function OptimizationLab(): React.ReactElement {
             <option value={8192}>Ctx 8k</option>
             <option value={32768}>Ctx 32k</option>
           </select>
-          <select className="select" value={targetQuant} onChange={(e) => setTargetQuant(e.target.value)}>
+          <select aria-label="Cuantización de destino" className="select" value={targetQuant} onChange={(e) => setTargetQuant(e.target.value)}>
             {QUANT_PROFILES.map((p) => (
               <option key={p.name} value={p.name}>
                 {p.name}
@@ -161,7 +163,8 @@ export function OptimizationLab(): React.ReactElement {
               return (
                 <tr
                   key={r.name}
-                  onClick={() => setTargetQuant(r.name)}
+                  {...rowAction(() => setTargetQuant(r.name))}
+                  aria-current={targetQuant === r.name || undefined}
                   style={{
                     cursor: 'pointer',
                     background: targetQuant === r.name ? 'var(--accent-soft)' : undefined

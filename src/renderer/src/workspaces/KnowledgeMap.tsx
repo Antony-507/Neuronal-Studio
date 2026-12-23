@@ -272,13 +272,13 @@ export function KnowledgeMap(): React.ReactElement {
 
         <div className="seg-tabs">
           <button
-            className={`seg-tab ${tab === 'circuits' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'circuits' ? 'active' : ''}`} aria-pressed={tab === 'circuits'}
             onClick={() => setTab('circuits')}
           >
             Circuitos
           </button>
           <button
-            className={`seg-tab ${tab === 'obsidian' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'obsidian' ? 'active' : ''}`} aria-pressed={tab === 'obsidian'}
             onClick={() => setTab('obsidian')}
           >
             Bóveda ({syncItems.length})
@@ -291,7 +291,7 @@ export function KnowledgeMap(): React.ReactElement {
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
             <div className="row">
               <Search size={13} className="muted" />
-              <input
+              <input aria-label="Buscar en el mapa"
                 className="input"
                 style={{ minWidth: 250 }}
                 placeholder="Buscar feature, head, hipótesis o tensor..."
@@ -307,13 +307,13 @@ export function KnowledgeMap(): React.ReactElement {
           {showBuilder && (
             <div className="card-subtle" style={{ marginBottom: 10 }}>
               <div className="grid-3" style={{ marginBottom: 8 }}>
-                <input
+                <input aria-label="Nombre del nodo"
                   className="input"
                   placeholder="Nombre (ej. Head L8H4 inducción)"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                 />
-                <select className="select" value={role} onChange={(e) => setRole(e.target.value as CircuitNodeRole)}>
+                <select aria-label="Función en el circuito" className="select" value={role} onChange={(e) => setRole(e.target.value as CircuitNodeRole)}>
                   {Object.entries(ROLE_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
                       Rol: {v}
@@ -321,13 +321,13 @@ export function KnowledgeMap(): React.ReactElement {
                   ))}
                 </select>
                 <div className="row">
-                  <select className="select" value={kind} onChange={(e) => setKind(e.target.value as KnowledgeNode['kind'])}>
+                  <select aria-label="Tipo de nodo" className="select" value={kind} onChange={(e) => setKind(e.target.value as KnowledgeNode['kind'])}>
                     <option value="hipotesis">Hipótesis</option>
                     <option value="observable">Observable</option>
                     <option value="operacion_propuesta">Operación propuesta</option>
                     <option value="memoria_externa">Memoria externa</option>
                   </select>
-                  <select
+                  <select aria-label="Incertidumbre"
                     className="select"
                     value={uncertainty}
                     onChange={(e) => setUncertainty(e.target.value as KnowledgeNode['uncertainty'])}
@@ -339,14 +339,14 @@ export function KnowledgeMap(): React.ReactElement {
                 </div>
               </div>
               <div className="row">
-                <input
+                <input aria-label="Evidencia o nota"
                   className="input"
                   style={{ flex: 1 }}
                   placeholder="Evidencia observada o nota..."
                   value={evidence}
                   onChange={(e) => setEvidence(e.target.value)}
                 />
-                <input
+                <input aria-label="Tensor enlazado"
                   className="input"
                   placeholder="Tensor (ej. blk.8.attn_q.weight)"
                   value={linkedTensor}
@@ -362,7 +362,7 @@ export function KnowledgeMap(): React.ReactElement {
 
               {nodesData.length >= 2 && (
                 <div className="row" style={{ marginBottom: 10 }}>
-                  <select className="select" value={edgeSource} onChange={(e) => setEdgeSource(e.target.value)}>
+                  <select aria-label="Nodo de origen" className="select" value={edgeSource} onChange={(e) => setEdgeSource(e.target.value)}>
                     <option value="">Nodo origen...</option>
                     {nodesData.map((n) => (
                       <option key={n.id} value={n.id}>
@@ -370,7 +370,7 @@ export function KnowledgeMap(): React.ReactElement {
                       </option>
                     ))}
                   </select>
-                  <input
+                  <input aria-label="Relación"
                     className="input"
                     style={{ width: 130 }}
                     value={edgeRelation}
@@ -390,7 +390,7 @@ export function KnowledgeMap(): React.ReactElement {
                       onChange={(e) => setEdgeWeight(Number(e.target.value))}
                     />
                   </label>
-                  <select className="select" value={edgeTarget} onChange={(e) => setEdgeTarget(e.target.value)}>
+                  <select aria-label="Nodo de destino" className="select" value={edgeTarget} onChange={(e) => setEdgeTarget(e.target.value)}>
                     <option value="">Nodo destino...</option>
                     {nodesData.map((n) => (
                       <option key={n.id} value={n.id}>

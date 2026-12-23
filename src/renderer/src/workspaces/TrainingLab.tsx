@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Circle, Code2, Copy, Database, Play } from 'lucide-react'
+import { parseLoss } from '../../../shared/loss'
 import type { DatasetReport } from '../../../shared/types'
 import { CapabilityGate, Requirements } from '../components/Common'
 import { useAppStore } from '../store'
@@ -14,6 +15,8 @@ interface TrainPreset {
   gradAccum: number
   loraR: number
   loraAlpha: number
+  epochs: number
+  maxSeqLength: number
   cpuOffload: boolean
 }
 
@@ -28,6 +31,8 @@ const PRESETS: TrainPreset[] = [
     gradAccum: 8,
     loraR: 16,
     loraAlpha: 32,
+    epochs: 3,
+    maxSeqLength: 2048,
     cpuOffload: false
   },
   {
@@ -40,6 +45,8 @@ const PRESETS: TrainPreset[] = [
     gradAccum: 16,
     loraR: 16,
     loraAlpha: 32,
+    epochs: 3,
+    maxSeqLength: 2048,
     cpuOffload: true
   },
   {
@@ -52,6 +59,8 @@ const PRESETS: TrainPreset[] = [
     gradAccum: 4,
     loraR: 32,
     loraAlpha: 64,
+    epochs: 3,
+    maxSeqLength: 2048,
     cpuOffload: false
   },
   {
@@ -64,6 +73,8 @@ const PRESETS: TrainPreset[] = [
     gradAccum: 8,
     loraR: 16,
     loraAlpha: 32,
+    epochs: 3,
+    maxSeqLength: 2048,
     cpuOffload: false
   }
 ]
@@ -102,6 +113,7 @@ export function TrainingLab(): React.ReactElement {
   const [maxGradNorm, setMaxGradNorm] = useState(1.0)
   const [loraR, setLoraR] = useState(16)
   const [loraAlpha, setLoraAlpha] = useState(32)
+  const [maxSeqLength, setMaxSeqLength] = useState(2048)
   const [cpuOffload, setCpuOffload] = useState(false)
 
   const [codeFormat, setCodeFormat] = useState<'trl' | 'axolotl'>('trl')
@@ -113,7 +125,7 @@ export function TrainingLab(): React.ReactElement {
   // Cualquier cambio de parámetros invalida el script ya generado
   useEffect(() => {
     setScriptStale(true)
-  }, [method, lr, batchSize, gradAccum, epochs, maxGradNorm, seed, loraR, loraAlpha, cpuOffload, model?.id, datasetPath, datasetReport])
+  }, [method, lr, batchSize, gradAccum, epochs, maxGradNorm, seed, loraR, loraAlpha, maxSeqLength, cpuOffload, model?.id, datasetPath, datasetReport])
 
   const applyPreset = (p: TrainPreset): void => {
     setActivePreset(p.id)
@@ -123,6 +135,8 @@ export function TrainingLab(): React.ReactElement {
     setGradAccum(p.gradAccum)
     setLoraR(p.loraR)
     setLoraAlpha(p.loraAlpha)
+    setEpochs(p.epochs)
+    setMaxSeqLength(p.maxSeqLength)
     setCpuOffload(p.cpuOffload)
   }
 
@@ -156,6 +170,10 @@ export function TrainingLab(): React.ReactElement {
       notify('err', model ? HF_MSG : 'Elige un modelo en carpeta Hugging Face en Hub.')
       return
     }
+    if (!Number.isInteger(maxSeqLength) || maxSeqLength < 1) {
+      notify('err', 'La longitud de secuencia debe ser un número entero mayor que 0.')
+      return
+    }
     setCodeFormat(fmt)
     const common = {
       modelPath: model.primaryPath,
@@ -170,6 +188,7 @@ export function TrainingLab(): React.ReactElement {
       seed,
       loraR,
       loraAlpha,
+      maxSeqLength,
       cpuOffload
     }
     const text =
@@ -201,8 +220,8 @@ export function TrainingLab(): React.ReactElement {
     if (!trainJob) return []
     const pts: number[] = []
     for (const line of trainJob.logs) {
-      const m = line.match(/['"]loss['"]\s*:\s*([0-9]+(?:\.[0-9]+)?)/)
-      if (m) pts.push(Number(m[1]))
+      const loss = parseLoss(line)
+      if (loss !== undefined) pts.push(loss)
     }
     return pts
   }, [jobs, trainJobId])
@@ -252,6 +271,9 @@ export function TrainingLab(): React.ReactElement {
               {datasetReport.duplicateRows > 0 && (
                 <span className="pill pill-info">{datasetReport.duplicateRows} duplicados filtrados</span>
               )}
+              {Boolean(datasetReport.invalidRows) && (
+                <span className="pill pill-err">{datasetReport.invalidRows} líneas inválidas descartadas</span>
+              )}
             </div>
           </div>
 
@@ -290,13 +312,13 @@ export function TrainingLab(): React.ReactElement {
           <div className="row">
             <div className="seg-tabs">
               <button
-                className={`seg-tab ${codeFormat === 'trl' ? 'active' : ''}`}
+                className={`seg-tab ${codeFormat === 'trl' ? 'active' : ''}`} aria-pressed={codeFormat === 'trl'}
                 onClick={() => void handleBuildConfig('trl')}
               >
                 TRL
               </button>
               <button
-                className={`seg-tab ${codeFormat === 'axolotl' ? 'active' : ''}`}
+                className={`seg-tab ${codeFormat === 'axolotl' ? 'active' : ''}`} aria-pressed={codeFormat === 'axolotl'}
                 onClick={() => void handleBuildConfig('axolotl')}
               >
                 Axolotl
@@ -331,7 +353,7 @@ export function TrainingLab(): React.ReactElement {
 
         <details className="disclosure" style={{ marginTop: 12 }}>
           <summary>
-            <span>Ajustes avanzados (LR={lr}, Batch={batchSize}×{gradAccum}, Epochs={epochs}, Seed={seed})</span>
+            <span>Ajustes avanzados (LR={lr}, Batch={batchSize}×{gradAccum}, Epochs={epochs}, Tokens={maxSeqLength}, Seed={seed})</span>
             <span className="muted" style={{ fontSize: 11 }}>Editar</span>
           </summary>
           <div className="disclosure-body">
@@ -361,17 +383,21 @@ export function TrainingLab(): React.ReactElement {
                 <input className="input" type="number" value={loraAlpha} onChange={(e) => setLoraAlpha(Number(e.target.value))} />
               </label>
               <label className="field-label">
+                Longitud de secuencia (tokens)
+                <input className="input" type="number" min={1} step={256} value={maxSeqLength} onChange={(e) => setMaxSeqLength(Number(e.target.value))} />
+              </label>
+              <label className="field-label">
                 Grad clipping
                 <input className="input" type="number" step="0.1" value={maxGradNorm} onChange={(e) => setMaxGradNorm(Number(e.target.value))} />
               </label>
-              <label className="field-label">
+              <div className="field-label">
                 Seed, licencia y procedencia del dataset
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
-                  <input className="input" type="number" style={{ width: 70 }} value={seed} onChange={(e) => setSeed(Number(e.target.value))} />
+                  <input className="input" type="number" aria-label="Seed" style={{ width: 70 }} value={seed} onChange={(e) => setSeed(Number(e.target.value))} />
                   <input className="input" style={{ flex: 1 }} value={license} onChange={(e) => setLicense(e.target.value)} title="Licencia" />
                   <input className="input" style={{ flex: 1 }} value={provenance} onChange={(e) => setProvenance(e.target.value)} title="Procedencia" />
                 </div>
-              </label>
+              </div>
             </div>
           </div>
         </details>
@@ -406,7 +432,7 @@ export function TrainingLab(): React.ReactElement {
               </div>
             )}
             {scriptStale && <div className="muted" style={{ fontSize: 11.5 }}>Los parámetros cambiaron: pulsa Generar de nuevo.</div>}
-            <textarea
+            <textarea aria-label="Script de entrenamiento"
               className="textarea textarea-mono"
               rows={10}
               value={scriptPreview}

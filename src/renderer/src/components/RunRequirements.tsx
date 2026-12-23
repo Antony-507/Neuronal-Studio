@@ -7,6 +7,8 @@ import { formatBytes } from './Common'
 
 type Status = 'ok' | 'partial' | 'no' | 'unknown'
 
+const STATUS_TEXT: Record<Status, string> = { ok: 'Cabe', partial: 'Cabe en parte', no: 'No cabe', unknown: 'Sin datos' }
+
 const STATUS_ICON: Record<Status, React.ReactElement> = {
   ok: <Check size={13} style={{ color: 'var(--green)' }} />,
   partial: <Minus size={13} style={{ color: 'var(--amber)' }} />,
@@ -171,7 +173,7 @@ export function RunRequirements({
       <table className="table" style={{ marginBottom: 10 }}>
         <thead>
           <tr>
-            <th style={{ width: 22 }} />
+            <th style={{ width: 22 }} aria-label="Estado" />
             <th>Uso</th>
             <th>Memoria necesaria</th>
             <th>Dónde</th>
@@ -181,7 +183,7 @@ export function RunRequirements({
         <tbody>
           {rows.map((r) => (
             <tr key={r.use}>
-              <td>{STATUS_ICON[r.status]}</td>
+              <td><span role="img" aria-label={STATUS_TEXT[r.status]} title={STATUS_TEXT[r.status]}>{STATUS_ICON[r.status]}</span></td>
               <td>{r.use}</td>
               <td className="mono">{formatBytes(r.need)}</td>
               <td className="muted">{r.where}</td>

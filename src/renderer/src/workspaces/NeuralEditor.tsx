@@ -23,6 +23,7 @@ export function NeuralEditor(): React.ReactElement {
     createEditsSnapshot,
     restoreEditsSnapshot,
     setWorkspace,
+    setArenaMode,
     refreshProjectData,
     notify
   } = useAppStore()
@@ -68,6 +69,12 @@ export function NeuralEditor(): React.ReactElement {
         ? 'Steering efímero activado en Test Arena y API Local (sin tocar pesos)'
         : 'Steering efímero desactivado'
     )
+  }
+
+  const handleCompareAb = async (): Promise<void> => {
+    if (steerDraft.trim() && steerDraft.trim() !== activeSteerPrompt.trim()) await handleApplyEphemeralSteer()
+    setArenaMode('ab')
+    setWorkspace('test-arena')
   }
 
   const handleCreateDerivedOllama = async (): Promise<void> => {
@@ -179,19 +186,19 @@ export function NeuralEditor(): React.ReactElement {
 
         <div className="seg-tabs">
           <button
-            className={`seg-tab ${mode === 'steer' ? 'active' : ''}`}
+            className={`seg-tab ${mode === 'steer' ? 'active' : ''}`} aria-pressed={mode === 'steer'}
             onClick={() => setMode('steer')}
           >
             Steering
           </button>
           <button
-            className={`seg-tab ${mode === 'stack' ? 'active' : ''}`}
+            className={`seg-tab ${mode === 'stack' ? 'active' : ''}`} aria-pressed={mode === 'stack'}
             onClick={() => setMode('stack')}
           >
             Pila ({editsDoc.operations.length})
           </button>
           <button
-            className={`seg-tab ${mode === 'factual' ? 'active' : ''}`}
+            className={`seg-tab ${mode === 'factual' ? 'active' : ''}`} aria-pressed={mode === 'factual'}
             onClick={() => setMode('factual')}
           >
             Hechos
@@ -211,7 +218,7 @@ export function NeuralEditor(): React.ReactElement {
             {activeSteerPrompt && <span className="pill pill-exp">Activo en vivo</span>}
           </div>
 
-          <textarea
+          <textarea aria-label="Instrucción de sistema"
             className="textarea"
             rows={4}
             style={{ width: '100%', marginBottom: 10 }}
@@ -237,7 +244,7 @@ export function NeuralEditor(): React.ReactElement {
                 </button>
               )}
             </div>
-            <button className="btn" onClick={() => setWorkspace('test-arena')}>
+            <button className="btn" onClick={() => void handleCompareAb()}>
               <FlaskConical size={13} /> Comparar A/B
             </button>
           </div>
@@ -250,13 +257,13 @@ export function NeuralEditor(): React.ReactElement {
             <div className="disclosure-body">
               <Requirements needs={['ollama', 'ollamaCreate']} />
               <div className="grid-3" style={{ marginTop: 8 }}>
-                <input
+                <input aria-label="Modelo base de Ollama"
                   className="input"
                   placeholder="Base Ollama (ej. gemma4:latest)"
                   value={baseOllamaModel || selectedModel?.ollamaRef || ''}
                   onChange={(e) => setBaseOllamaModel(e.target.value)}
                 />
-                <input
+                <input aria-label="Nombre del modelo nuevo"
                   className="input"
                   placeholder="Nuevo nombre (ej. gemma4-steered:v1)"
                   value={newOllamaName}
@@ -331,7 +338,7 @@ export function NeuralEditor(): React.ReactElement {
               </div>
             )}
             <div className="row" style={{ marginBottom: 12 }}>
-              <select
+              <select aria-label="Tipo de edición"
                 className="select"
                 value={opKind}
                 onChange={(e) => setOpKind(e.target.value as typeof opKind)}
@@ -339,7 +346,7 @@ export function NeuralEditor(): React.ReactElement {
                 <option value="scale_tensor">Escalar tensor / prefijo</option>
                 <option value="ablate_component">Ablar tensor / capa (×0)</option>
               </select>
-              <input
+              <input aria-label="Tensor o prefijo"
                 className="input"
                 style={{ flex: 1 }}
                 list="ne-tensors"
@@ -353,7 +360,7 @@ export function NeuralEditor(): React.ReactElement {
                 ))}
               </datalist>
               {opKind === 'scale_tensor' && (
-                <input
+                <input aria-label="Escala"
                   className="input"
                   type="number"
                   step="0.05"
@@ -386,7 +393,7 @@ export function NeuralEditor(): React.ReactElement {
                   {editsDoc.operations.map((op) => (
                     <tr key={op.id} style={{ opacity: op.enabled ? 1 : 0.48 }}>
                       <td>
-                        <input
+                        <input aria-label={`Activar ${op.summary}`}
                           type="checkbox"
                           checked={op.enabled}
                           onChange={() => void toggleEditOperation(op.id)}
@@ -416,7 +423,7 @@ export function NeuralEditor(): React.ReactElement {
 
             <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
               <div className="row">
-                <input
+                <input aria-label="Nombre del snapshot"
                   className="input"
                   placeholder="Nombre del snapshot..."
                   value={snapshotName}
@@ -468,7 +475,7 @@ export function NeuralEditor(): React.ReactElement {
                 </button>
               </div>
               <Requirements needs={['model', 'exec', 'factualWeightEdit']} />
-              <textarea
+              <textarea aria-label="Script de horneado"
                 className="textarea textarea-mono"
                 rows={10}
                 style={{ width: '100%' }}

@@ -78,4 +78,29 @@ describe('Tensor statistics & dequantization', () => {
     expect(stats.min).toBeCloseTo(2.0, 5)
     expect(stats.max).toBeCloseTo(2.0, 5)
   })
+
+  it('analyzes large unsampled tensors (>250k elements) without V8 call stack overflow', async () => {
+    const n = 300_000
+    const data = Buffer.alloc(n * 4)
+    for (let i = 0; i < n; i++) data.writeFloatLE(1.5, i * 4)
+    const file = path.join(os.tmpdir(), `nf-large-f32-${Date.now()}.bin`)
+    tmpFiles.push(file)
+    await fs.writeFile(file, data)
+
+    const stats = await analyzeTensorStats(file, {
+      name: 'large.weight',
+      dims: [300, 1000],
+      dtype: 'F32',
+      blockSize: 1,
+      typeSize: 4,
+      nElements: n,
+      byteSize: n * 4,
+      offset: 0,
+      absOffset: 0
+    })
+    expect(stats.supported).toBe(true)
+    expect(stats.sampled).toBe(false)
+    expect(stats.sampleCount).toBe(n)
+    expect(stats.mean).toBeCloseTo(1.5, 5)
+  })
 })

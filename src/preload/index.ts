@@ -152,6 +152,11 @@ const api = {
     beta?: number
     lr?: number
   }): Promise<string> => ipcRenderer.invoke('nf:build-unlearning-script', opts),
+  buildInitModelScript: (opts: {
+    configJson: string
+    outputDir: string
+    smokeSteps?: number
+  }): Promise<string> => ipcRenderer.invoke('nf:build-init-model-script', opts),
 
   obsidianGenerateBrain: (modelId: string): Promise<{ brainRoot: string; filesWritten: number }> =>
     ipcRenderer.invoke('nf:obsidian-generate-brain', modelId),
@@ -180,7 +185,7 @@ const api = {
     ipcRenderer.invoke('nf:run-quantize-gguf', args),
   runMergekit: (args: { yamlContent: string; outDir: string }): Promise<JobRecord> =>
     ipcRenderer.invoke('nf:run-mergekit', args),
-  runTrainScript: (args: { scriptContent: string; title: string; kind?: 'train' | 'train_qlora' | 'bake' | 'probe' | 'unlearn' }): Promise<JobRecord> =>
+  runTrainScript: (args: { scriptContent: string; title: string; kind?: 'train' | 'train_qlora' | 'bake' | 'probe' | 'init' | 'unlearn' }): Promise<JobRecord> =>
     ipcRenderer.invoke('nf:run-train-script', args),
 
   jobsList: (): Promise<JobRecord[]> => ipcRenderer.invoke('nf:jobs-list'),

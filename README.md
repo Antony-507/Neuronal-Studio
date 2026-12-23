@@ -41,6 +41,10 @@ npm test
 npm run build
 ```
 
+`npm run dev` abre la app en modo de desarrollo; la primera vez descarga Electron.
+
+`.github/workflows/test.yml` repite estas comprobaciones en Windows y macOS con cada push y pull request.
+
 ## Instaladores de Escritorio (Windows `.exe` y macOS `.dmg`)
 
 ### Windows (`.exe` NSIS)
@@ -54,7 +58,7 @@ npm run dist:win
 
 El instalador se genera en `release/NeuralForge Studio Setup 0.1.0.exe`.
 
-### macOS (`.dmg` Intel + Apple Silicon vía GitHub Actions)
+### macOS 13 o posterior (`.dmg` Intel + Apple Silicon vía GitHub Actions)
 
 macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github/workflows/build.yml` que genera ambos instaladores en `windows-latest` y `macos-latest`:
 
@@ -66,3 +70,7 @@ macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github
 
 - **Windows (SmartScreen):** pulsa **Más información → Ejecutar de todas formas**.
 - **macOS (Gatekeeper):** haz **clic derecho → Abrir** la primera vez (o autorízala en *Ajustes del Sistema → Privacidad y seguridad*).
+
+## Licencia
+
+[MIT](LICENSE).

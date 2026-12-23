@@ -5,15 +5,19 @@ import type { MergeRecipeOptions } from '../../../shared/types'
 import { formatBytes, formatParams, Requirements } from '../components/Common'
 import { useAppStore } from '../store'
 
+/** SLERP usa t, Model Stock calcula los suyos y Frankenmerge copia capas: ninguno admite pesos. */
+const WEIGHTED_METHODS = new Set<MergeRecipeOptions['method']>(['linear', 'ties', 'dare_ties', 'task_arithmetic'])
+
 export function FusionLab(): React.ReactElement {
   const { models, inspections, backends, project, notify, refreshAll } = useAppStore()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [method, setMethod] = useState<MergeRecipeOptions['method']>('slerp')
   const [dtype, setDtype] = useState<'float16' | 'bfloat16' | 'float32'>('bfloat16')
   const [tokenizerSource, setTokenizerSource] = useState<string>('')
-  const [useGradient, setUseGradient] = useState(false)
+  const [gradientOn, setGradientOn] = useState(false)
   const [gradValues, setGradValues] = useState('0.2, 0.5, 0.8')
   const [sliceRanges, setSliceRanges] = useState<Record<string, [number, number]>>({})
+  const [weights, setWeights] = useState<Record<string, number>>({})
   const [slerpT, setSlerpT] = useState(0.5)
   const [baseId, setBaseId] = useState('')
   const [mergeOut, setMergeOut] = useState('')
@@ -27,11 +31,16 @@ export function FusionLab(): React.ReactElement {
 
   const isFrankenmerge = method === 'passthrough'
   const base = chosen.find((m) => m.id === baseId) ?? chosen[0]
+  const usesWeights = WEIGHTED_METHODS.has(method)
+  const useGradient = gradientOn && usesWeights
+  // En los métodos de vector de tarea el base es la referencia y no lleva peso.
+  const isReference = (id: string): boolean => usesWeights && method !== 'linear' && id === base?.id
+  const weightOf = (id: string): number => weights[id] ?? Number((1 / Math.max(1, chosen.length)).toFixed(3))
   const parsedGrad = useMemo(
     () => gradValues.split(',').map((s) => s.trim()).filter(Boolean).map(Number),
     [gradValues]
   )
-  const gradError = useGradient && !isFrankenmerge && (parsedGrad.length < 2 || parsedGrad.some((n) => !Number.isFinite(n)))
+  const gradError = useGradient && (parsedGrad.length < 2 || parsedGrad.some((n) => !Number.isFinite(n)))
     ? 'Escribe al menos 2 números separados por comas.'
     : ''
 
@@ -45,6 +54,7 @@ export function FusionLab(): React.ReactElement {
     const refInsp = inspections[ref.id]
 
     if (method === 'slerp' && chosen.length !== 2) reasons.push('SLERP mezcla exactamente 2 modelos.')
+    if (method === 'model_stock' && chosen.length < 3) reasons.push('Model Stock necesita al menos 3 modelos, contando el base.')
     for (const m of chosen) {
       if (m.source !== 'hf-folder')
         reasons.push(`${m.name}: mergekit necesita carpetas Hugging Face (SafeTensors), no archivos sueltos ni GGUF.`)
@@ -76,8 +86,14 @@ export function FusionLab(): React.ReactElement {
       }
     }
     if (gradError) reasons.push(gradError)
+    if (usesWeights && !useGradient) {
+      const used = chosen.filter((m) => !isReference(m.id)).map((m) => weightOf(m.id))
+      if (used.some((w) => !Number.isFinite(w))) reasons.push('Todos los pesos deben ser números.')
+      else if (method === 'linear' ? used.reduce((a, w) => a + w, 0) === 0 : used.every((w) => w === 0))
+        reasons.push('Los pesos no pueden sumar 0.')
+    }
     return { ok: reasons.length === 0, pending, reasons }
-  }, [chosen, base, inspections, isFrankenmerge, tokenizerSource, method, sliceRanges, gradError])
+  }, [chosen, base, inspections, isFrankenmerge, tokenizerSource, method, sliceRanges, gradError, weights, useGradient])
 
   const toggle = (id: string, defaultBlocks?: number): void => {
     if (selectedIds.includes(id)) {
@@ -123,9 +139,13 @@ export function FusionLab(): React.ReactElement {
         target: 'merge-engine',
         label: isFrankenmerge
           ? `capas ${range[0]}..${range[1]}`
-          : useGradient
-            ? `grad [${gradValues}]`
-            : `w=${(1 / chosen.length).toFixed(2)}`
+          : isReference(m.id)
+            ? 'base'
+            : useGradient
+              ? `grad [${gradValues}]`
+              : usesWeights
+                ? `w=${weightOf(m.id)}`
+                : undefined
       })
     })
 
@@ -179,10 +199,9 @@ export function FusionLab(): React.ReactElement {
       edges.push({ id: 'e-merge-out', source: 'merge-engine', target: 'merge-out' })
     }
     return { nodes, edges }
-  }, [chosen, method, dtype, tokenizerSource, isFrankenmerge, sliceRanges, useGradient, gradValues, compatibility.ok, base])
+  }, [chosen, method, dtype, tokenizerSource, isFrankenmerge, sliceRanges, useGradient, gradValues, compatibility.ok, base, weights])
 
   const handleGenerateYaml = async (): Promise<void> => {
-    const w = Number((1 / Math.max(1, chosen.length)).toFixed(3))
     const opts: MergeRecipeOptions = isFrankenmerge
       ? {
           method: 'passthrough',
@@ -205,7 +224,7 @@ export function FusionLab(): React.ReactElement {
           tokenizerSource: tokenizerSource || undefined,
           models: [base, ...chosen.filter((m) => m !== base)].map((m, idx) => ({
             path: m.primaryPath,
-            weight: useGradient ? undefined : w,
+            weight: usesWeights && !useGradient ? weightOf(m.id) : undefined,
             weightGradient:
               useGradient && parsedGrad.length >= 2
                 ? idx === 0
@@ -230,7 +249,7 @@ export function FusionLab(): React.ReactElement {
   }
 
   const handleRunMergekit = async (): Promise<void> => {
-    const outDir = await window.nf.pickFolder({ title: 'Carpeta de salida para el modelo fusionado' })
+    const outDir = await window.nf.pickFolder({ title: 'Carpeta vacía para el modelo fusionado' })
     if (!outDir) return
     try {
       await window.nf.runMergekit({ yamlContent: yamlPreview, outDir })
@@ -262,13 +281,13 @@ export function FusionLab(): React.ReactElement {
 
         <div className="seg-tabs">
           <button
-            className={`seg-tab ${tab === 'visual' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'visual' ? 'active' : ''}`} aria-pressed={tab === 'visual'}
             onClick={() => setTab('visual')}
           >
             Visual
           </button>
           <button
-            className={`seg-tab ${tab === 'yaml' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'yaml' ? 'active' : ''}`} aria-pressed={tab === 'yaml'}
             onClick={() => setTab('yaml')}
           >
             YAML ({yamlPreview ? 'listo' : 'vacío'})
@@ -282,7 +301,7 @@ export function FusionLab(): React.ReactElement {
             <Requirements needs={['mergeModels', 'exec']} />
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
               <div className="row">
-                <select
+                <select aria-label="Método de fusión"
                   className="select"
                   value={method}
                   onChange={(e) => setMethod(e.target.value as MergeRecipeOptions['method'])}
@@ -295,7 +314,7 @@ export function FusionLab(): React.ReactElement {
                   <option value="model_stock">Model Stock</option>
                   <option value="passthrough">Frankenmerge (Slices por capa)</option>
                 </select>
-                <select className="select" value={dtype} onChange={(e) => setDtype(e.target.value as typeof dtype)}>
+                <select aria-label="Tipo de dato" className="select" value={dtype} onChange={(e) => setDtype(e.target.value as typeof dtype)}>
                   <option value="bfloat16">bfloat16</option>
                   <option value="float16">float16</option>
                   <option value="float32">float32</option>
@@ -339,18 +358,19 @@ export function FusionLab(): React.ReactElement {
                 </select>
               </label>
             )}
-            {!isFrankenmerge && (
+            {usesWeights && (
               <div className="row" style={{ marginBottom: 10 }}>
                 <label className="row" style={{ fontSize: 12 }}>
                   <input
                     type="checkbox"
-                    checked={useGradient}
-                    onChange={(e) => setUseGradient(e.target.checked)}
+                    checked={gradientOn}
+                    onChange={(e) => setGradientOn(e.target.checked)}
                   />
                   Usar curva de gradiente interpolado a lo largo de las capas:
                 </label>
                 {useGradient && (
                   <input
+                    aria-label="Valores del gradiente"
                     className="input mono"
                     style={{ width: 170 }}
                     value={gradValues}
@@ -373,6 +393,7 @@ export function FusionLab(): React.ReactElement {
                     <th>Arquitectura</th>
                     <th>Capas</th>
                     <th>Parámetros</th>
+                    {usesWeights && !useGradient && <th>Peso</th>}
                     {isFrankenmerge && <th>Rango Slice [inicio, fin)</th>}
                   </tr>
                 </thead>
@@ -387,12 +408,32 @@ export function FusionLab(): React.ReactElement {
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggle(m.id, m.blockCount)}
+                            aria-label={`Incluir ${m.name}`}
                           />
                         </td>
                         <td><strong>{m.name}</strong></td>
                         <td>{m.architecture || '—'}</td>
                         <td className="mono">{m.blockCount ?? '—'}</td>
                         <td className="mono">{formatParams(m.paramCount)}</td>
+                        {usesWeights && !useGradient && (
+                          <td>
+                            {!checked ? (
+                              <span className="muted">—</span>
+                            ) : isReference(m.id) ? (
+                              <span className="muted">base</span>
+                            ) : (
+                              <input
+                                className="input"
+                                type="number"
+                                step="0.05"
+                                style={{ width: 80 }}
+                                aria-label={`Peso de ${m.name}`}
+                                value={weightOf(m.id)}
+                                onChange={(e) => setWeights((w) => ({ ...w, [m.id]: Number(e.target.value) }))}
+                              />
+                            )}
+                          </td>
+                        )}
                         {isFrankenmerge && (
                           <td>
                             {checked ? (
@@ -402,6 +443,7 @@ export function FusionLab(): React.ReactElement {
                                   type="number"
                                   style={{ width: 64 }}
                                   value={range[0]}
+                                  aria-label={`Primera capa de ${m.name}`}
                                   onChange={(e) =>
                                     setSliceRanges((sr) => ({
                                       ...sr,
@@ -415,6 +457,7 @@ export function FusionLab(): React.ReactElement {
                                   type="number"
                                   style={{ width: 64 }}
                                   value={range[1]}
+                                  aria-label={`Capa final de ${m.name}`}
                                   onChange={(e) =>
                                     setSliceRanges((sr) => ({
                                       ...sr,
@@ -496,7 +539,7 @@ export function FusionLab(): React.ReactElement {
               </button>
             </div>
           )}
-          <textarea
+          <textarea aria-label="Receta YAML"
             className="textarea textarea-mono"
             rows={12}
             style={{ width: '100%', marginTop: 8 }}

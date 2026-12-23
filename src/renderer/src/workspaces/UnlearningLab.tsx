@@ -201,14 +201,14 @@ export function UnlearningLab(): React.ReactElement {
 
         <div className="seg-tabs">
           <button
-            className={`seg-tab ${tab === 'pareto' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'pareto' ? 'active' : ''}`} aria-pressed={tab === 'pareto'}
             onClick={() => setTab('pareto')}
           >
             Pareto
           </button>
           <button
             title="Borra archivos del proyecto (datasets, exports...), no del modelo"
-            className={`seg-tab ${tab === 'cleanup' ? 'active' : ''}`}
+            className={`seg-tab ${tab === 'cleanup' ? 'active' : ''}`} aria-pressed={tab === 'cleanup'}
             onClick={() => setTab('cleanup')}
           >
             Limpieza ({resources.length})
@@ -394,8 +394,8 @@ export function UnlearningLab(): React.ReactElement {
                   value={strategy}
                   onChange={(e) => setStrategy(e.target.value as typeof strategy)}
                 >
-                  <option value="simnpo">SimNPO (Reference-free NPO)</option>
-                  <option value="npo">NPO (sin modelo de referencia)</option>
+                  <option value="simnpo">SimNPO (sin modelo de referencia)</option>
+                  <option value="npo">NPO (frente al modelo original)</option>
                   <option value="grad_diff">GradDiff (Forget Ascent + Retain Descent)</option>
                   <option value="rmu">RMU (actualiza todos los pesos)</option>
                 </select>
@@ -443,7 +443,7 @@ export function UnlearningLab(): React.ReactElement {
                     <Play size={12} /> Ejecutar
                   </button>
                 </CapabilityGate>
-                <textarea
+                <textarea aria-label="Script de desaprendizaje"
                   className="textarea textarea-mono"
                   rows={9}
                   style={{ width: '100%' }}
@@ -490,7 +490,7 @@ export function UnlearningLab(): React.ReactElement {
                 {resources.map((r) => (
                   <tr key={r.fullPath}>
                     <td>
-                      <input
+                      <input aria-label={`Elegir ${r.relativePath}`}
                         type="checkbox"
                         checked={selectedToDelete.includes(r.fullPath)}
                         onChange={() =>

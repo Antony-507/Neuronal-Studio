@@ -63,6 +63,9 @@ export function buildModelfile(opts: {
   numCtx?: number
   license?: string
 }): string {
+  if (opts.template?.includes('{%')) {
+    throw new Error('Esa plantilla es de Hugging Face (Jinja) y Ollama usa otro formato. Déjala vacía: Ollama usa la del modelo.')
+  }
   const lines: string[] = [`FROM ${opts.from}`]
   if (opts.temperature !== undefined) lines.push(`PARAMETER temperature ${opts.temperature}`)
   if (opts.topP !== undefined) lines.push(`PARAMETER top_p ${opts.topP}`)
@@ -181,6 +184,7 @@ export function buildAxolotlYaml(opts: {
   epochs: number
   loraR: number
   loraAlpha: number
+  maxSeqLength?: number
   cpuOffload?: boolean
 }): string {
   const lines: string[] = [
@@ -191,7 +195,7 @@ export function buildAxolotlYaml(opts: {
     `  - path: ${opts.datasetPath}`,
     '    type: alpaca',
     `output_dir: ${opts.outputDir}`,
-    `sequence_len: 2048`,
+    `sequence_len: ${opts.maxSeqLength ?? 2048}`,
     `micro_batch_size: ${opts.batchSize}`,
     `gradient_accumulation_steps: ${opts.gradAccum}`,
     `num_epochs: ${opts.epochs}`,
@@ -232,6 +236,7 @@ export function buildTrlTrainScript(opts: {
   seed: number
   loraR: number
   loraAlpha: number
+  maxSeqLength?: number
 }): string {
   return `# Script generado por NeuralForge Studio — requiere torch, transformers, peft, trl, datasets${opts.method === 'qlora' ? ', bitsandbytes' : ''}
 import json
@@ -245,6 +250,9 @@ MODEL_PATH = ${JSON.stringify(opts.modelPath)}
 DATASET_PATH = ${JSON.stringify(opts.datasetPath)}
 OUTPUT_DIR = ${JSON.stringify(opts.outputDir)}
 METHOD = "${opts.method}"
+MAX_SEQ_LENGTH = ${opts.maxSeqLength ?? 2048}
+# TRL renombró max_seq_length a max_length.
+SEQ_ARG = "max_length" if "max_length" in SFTConfig.__dataclass_fields__ else "max_seq_length"
 USE_BF16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
 # Un ajuste completo en fp16 puro diverge (NaN): se carga en fp32 y se usa AMP fp16.
 USE_FP16_AMP = METHOD == "sft" and torch.cuda.is_available() and not USE_BF16
@@ -305,6 +313,7 @@ args = SFTConfig(
     logging_steps=1,
     save_strategy="epoch",
     report_to="none",
+    **{SEQ_ARG: MAX_SEQ_LENGTH},
 )
 
 trainer = SFTTrainer(
@@ -339,7 +348,7 @@ SRC = ${JSON.stringify(opts.sourcePath)}
 DST = ${JSON.stringify(opts.outputPath)}
 OPS = json.loads(${JSON.stringify(JSON.stringify(activeOps))})
 
-if os.path.abspath(SRC) == os.path.abspath(DST):
+if os.path.abspath(SRC) == os.path.abspath(DST) or (os.path.exists(DST) and os.path.samefile(SRC, DST)):
     raise RuntimeError("Seguridad NeuralForge: destino no puede coincidir con archivo original.")
 
 tensors = load_file(SRC)
@@ -485,13 +494,33 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=LR)
 forget_ds = load_dataset("json", data_files=FORGET_PATH, split="train")
 retain_ds = load_dataset("json", data_files=RETAIN_PATH, split="train")
 
+
+
+def encode(row):
+    text = row.get("text") or json.dumps(row)
+    return tokenizer(text, return_tensors="pt", truncation=True, max_length=512).to(model.device)
+
+
+# Con menos de 2 tokens no hay nada que predecir: la pérdida sería NaN y estropearía los pesos.
+pairs = [(f, r) for f, r in zip(forget_ds, retain_ds) if min(encode(f)["input_ids"].shape[1], encode(r)["input_ids"].shape[1]) >= 2]
+if not pairs:
+    raise SystemExit("Ninguna pareja de textos tiene al menos 2 tokens.")
+
+# NPO mide el olvido frente al modelo original. Se calcula antes de tocar los pesos, sin cargar otra copia.
+ref_nll = [0.0] * len(pairs)
+if STRATEGY == "npo":
+    model.eval()
+    with torch.no_grad():
+        for i, (f_row, _) in enumerate(pairs):
+            f_tok = encode(f_row)
+            ref_loss = model(**f_tok, labels=f_tok["input_ids"]).loss
+            ref_nll[i] = float(ref_loss) * (f_tok["input_ids"].shape[1] - 1)
+
 model.train()
 rmu_target = None
-for step, (f_row, r_row) in enumerate(zip(forget_ds, retain_ds)):
-    f_txt = f_row.get("text") or json.dumps(f_row)
-    r_txt = r_row.get("text") or json.dumps(r_row)
-    f_tok = tokenizer(f_txt, return_tensors="pt", truncation=True, max_length=512).to(model.device)
-    r_tok = tokenizer(r_txt, return_tensors="pt", truncation=True, max_length=512).to(model.device)
+for step, ((f_row, r_row), ref) in enumerate(zip(pairs, ref_nll)):
+    f_tok = encode(f_row)
+    r_tok = encode(r_row)
 
     if STRATEGY == "rmu":
         f_out = model(**f_tok, output_hidden_states=True)
@@ -508,7 +537,10 @@ for step, (f_row, r_row) in enumerate(zip(forget_ds, retain_ds)):
     else:
         f_loss = model(**f_tok, labels=f_tok["input_ids"]).loss
         r_loss = model(**r_tok, labels=r_tok["input_ids"]).loss
-        if STRATEGY in ("npo", "simnpo"):
+        if STRATEGY == "npo":
+            f_nll = f_loss * (f_tok["input_ids"].shape[1] - 1)
+            forget_term = -F.logsigmoid(BETA * (f_nll - ref)) * (2.0 / BETA)
+        elif STRATEGY == "simnpo":
             forget_term = -F.logsigmoid(BETA * f_loss) * (2.0 / BETA)
         else:
             forget_term = -f_loss
@@ -605,4 +637,61 @@ export async function verifiedCopyFile(
 
 export async function exportInspectionJson(destPath: string, inspection: ModelInspection): Promise<void> {
   await writeTextAtomic(destPath, JSON.stringify(inspection, null, 2))
+}
+
+export function buildInitModelPythonScript(opts: {
+  configJson: string
+  outputDir: string
+  smokeSteps?: number
+}): string {
+  const steps = Math.max(2, Math.min(50, opts.smokeSteps ?? 8))
+  return `# Inicialización desde cero + smoke test forward/backward (M07 NeuralForge Studio)
+# Nota científica: verifica validez dimensional y descenso de pérdida en muestra sintética;
+# requiere entrenamiento real posterior en Training Lab para adquirir capacidades útiles.
+import os, json, torch
+from transformers import LlamaConfig, LlamaForCausalLM
+
+CFG = json.loads(${JSON.stringify(opts.configJson)})
+OUT_DIR = ${JSON.stringify(opts.outputDir)}
+STEPS = ${steps}
+
+config = LlamaConfig(**{k: v for k, v in CFG.items() if k not in ("architectures", "torch_dtype")})
+device = "cuda" if torch.cuda.is_available() else "cpu"
+dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
+
+torch.manual_seed(42)
+model = LlamaForCausalLM(config).to(device=device, dtype=dtype)
+model.train()
+
+seq = torch.randint(2, max(16, min(config.vocab_size, 256)), (2, min(32, config.max_position_embeddings)), device=device)
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+first_loss = None
+last_loss = None
+
+for step in range(1, STEPS + 1):
+    out = model(input_ids=seq, labels=seq)
+    loss = out.loss
+    if first_loss is None:
+        first_loss = float(loss.item())
+    last_loss = float(loss.item())
+    opt.zero_grad()
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step()
+    print(json.dumps({"smoke_step": step, "loss": round(last_loss, 4)}))
+
+os.makedirs(OUT_DIR, exist_ok=True)
+model.eval()
+model.save_pretrained(OUT_DIR, safe_serialization=True)
+with open(os.path.join(OUT_DIR, "config.json"), "w", encoding="utf-8") as f:
+    json.dump(CFG, f, indent=2)
+
+print(json.dumps({
+    "done": True,
+    "output_dir": OUT_DIR,
+    "initial_loss": round(first_loss or 0.0, 4),
+    "final_loss": round(last_loss or 0.0, 4),
+    "overfit_verified": bool(first_loss is not None and last_loss is not None and last_loss < first_loss)
+}))
+`
 }
