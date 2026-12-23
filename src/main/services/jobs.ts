@@ -90,6 +90,17 @@ export class JobManager {
     return false
   }
 
+  /** Trabajos en marcha y en cola, en ese orden. */
+  activeTitles(): string[] {
+    const ids = [...this.activeControllers.keys(), ...this.queue.map((q) => q.id)]
+    return ids.map((id) => this.jobs.find((j) => j.id === id)?.title ?? id)
+  }
+
+  /** Al salir: primero la cola, para que no arranque nada al liberar un hueco. */
+  cancelAll(): void {
+    for (const id of [...this.queue.map((q) => q.id), ...this.activeControllers.keys()]) this.cancel(id)
+  }
+
   private pump(): void {
     while (this.runningCount < this.maxConcurrency && this.queue.length > 0) {
       const next = this.queue.shift()!

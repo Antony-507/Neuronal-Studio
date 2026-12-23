@@ -5,6 +5,32 @@ function cleanUrl(baseUrl?: string): string {
   return u.replace(/\/+$/, '')
 }
 
+interface OllamaTaskEvent {
+  status?: string
+  error?: string
+  digest?: string
+  total?: number
+  completed?: number
+}
+
+async function* readNdjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      buf += done ? '\n' : decoder.decode(value, { stream: true })
+      const lines = buf.split('\n')
+      buf = lines.pop() ?? ''
+      for (const line of lines) if (line.trim()) yield JSON.parse(line) as T
+      if (done) return
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 5000): Promise<Response> {
   const controller = new AbortController()
   const externalSignal = init.signal
@@ -109,71 +135,85 @@ export async function streamOllamaChat(
       return
     }
 
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed) continue
-        const chunk = JSON.parse(trimmed) as {
-          message?: { content?: string }
-          logprobs?: { token?: string; logprob?: number }[]
-          done?: boolean
-          error?: string
-          total_duration?: number
-          load_duration?: number
-          eval_count?: number
-          eval_duration?: number
-        }
-        if (chunk.error) {
-          onEvent({ requestId: req.requestId, type: 'error', error: chunk.error })
-          return
-        }
-        const token = chunk.message?.content ?? ''
-        const tokenLogprobs = Array.isArray(chunk.logprobs)
-          ? chunk.logprobs
-              .filter((lp) => typeof lp.token === 'string' && typeof lp.logprob === 'number')
-              .map((lp) => ({
-                token: lp.token!,
-                logprob: Number(lp.logprob!.toFixed(4)),
-                prob: Number(Math.exp(lp.logprob!).toFixed(4))
-              }))
-          : undefined
-        if (token) {
-          if (firstTokenMs === undefined) firstTokenMs = Date.now() - startMs
-          onEvent({ requestId: req.requestId, type: 'token', token, tokenLogprobs })
-        }
-        if (chunk.done) {
-          const evalCount = chunk.eval_count ?? 0
-          const evalSec = (chunk.eval_duration ?? 0) / 1e9
-          const tps = evalSec > 0 ? evalCount / evalSec : 0
-          onEvent({
-            requestId: req.requestId,
-            type: 'done',
-            metrics: {
-              ttftMs: firstTokenMs ?? Date.now() - startMs,
-              totalDurationMs: Math.round((chunk.total_duration ?? (Date.now() - startMs) * 1e6) / 1e6),
-              loadDurationMs: Math.round((chunk.load_duration ?? 0) / 1e6),
-              evalCount,
-              tokensPerSec: Number(tps.toFixed(2))
-            }
-          })
-          return
-        }
+    for await (const chunk of readNdjson<{
+      message?: { content?: string; thinking?: string }
+      logprobs?: { token?: string; logprob?: number }[]
+      done?: boolean
+      error?: string
+      total_duration?: number
+      load_duration?: number
+      eval_count?: number
+      eval_duration?: number
+    }>(res.body)) {
+      if (chunk.error) {
+        onEvent({ requestId: req.requestId, type: 'error', error: chunk.error })
+        return
+      }
+      if (chunk.message?.thinking) onEvent({ requestId: req.requestId, type: 'thinking', token: chunk.message.thinking })
+      const token = chunk.message?.content ?? ''
+      const tokenLogprobs = Array.isArray(chunk.logprobs)
+        ? chunk.logprobs
+            .filter((lp) => typeof lp.token === 'string' && typeof lp.logprob === 'number')
+            .map((lp) => ({
+              token: lp.token!,
+              logprob: Number(lp.logprob!.toFixed(4)),
+              prob: Number(Math.exp(lp.logprob!).toFixed(4))
+            }))
+        : undefined
+      if (token) {
+        if (firstTokenMs === undefined) firstTokenMs = Date.now() - startMs
+        onEvent({ requestId: req.requestId, type: 'token', token, tokenLogprobs })
+      }
+      if (chunk.done) {
+        const evalCount = chunk.eval_count ?? 0
+        const evalSec = (chunk.eval_duration ?? 0) / 1e9
+        const tps = evalSec > 0 ? evalCount / evalSec : 0
+        onEvent({
+          requestId: req.requestId,
+          type: 'done',
+          metrics: {
+            ttftMs: firstTokenMs ?? Date.now() - startMs,
+            totalDurationMs: Math.round((chunk.total_duration ?? (Date.now() - startMs) * 1e6) / 1e6),
+            loadDurationMs: Math.round((chunk.load_duration ?? 0) / 1e6),
+            evalCount,
+            tokensPerSec: Number(tps.toFixed(2))
+          }
+        })
+        return
       }
     }
+    // Sin `done` la interfaz seguiría esperando y no dejaría enviar nada más.
+    onEvent({ requestId: req.requestId, type: 'error', error: 'Ollama cortó la respuesta antes de terminar' })
   } catch (err) {
     const msg = (err as Error).name === 'AbortError' ? 'Chat cancelado por el usuario' : `Ollama no responde en ${url}: ${(err as Error).message}`
     onEvent({ requestId: req.requestId, type: 'error', error: msg })
   }
+}
+
+/** Lanza una operación larga de Ollama y sigue sus avisos. Todas acaban con `success`; sin él, se cortó. */
+async function runOllamaTask(
+  baseUrl: string | undefined,
+  endpoint: '/api/create' | '/api/push' | '/api/pull',
+  payload: Record<string, unknown>,
+  onEvent: (ev: OllamaTaskEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const res = await fetch(`${cleanUrl(baseUrl)}${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, stream: true }),
+    signal
+  })
+  if (!res.ok || !res.body) {
+    throw new Error(`Ollama ${endpoint} falló (HTTP ${res.status}): ${await res.text().catch(() => '')}`)
+  }
+  let last = ''
+  for await (const ev of readNdjson<OllamaTaskEvent>(res.body)) {
+    if (ev.error) throw new Error(ev.error)
+    if (ev.status) last = ev.status
+    onEvent(ev)
+  }
+  if (last !== 'success') throw new Error(`Ollama cortó la conexión antes de terminar (${endpoint})`)
 }
 
 export async function createOllamaModel(
@@ -189,33 +229,7 @@ export async function createOllamaModel(
   onStatus: (status: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const url = cleanUrl(baseUrl)
-  const res = await fetch(`${url}/api/create`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...payload, stream: true }),
-    signal
-  })
-  if (!res.ok || !res.body) {
-    throw new Error(`Ollama /api/create falló (HTTP ${res.status}): ${await res.text().catch(() => '')}`)
-  }
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buf = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buf += decoder.decode(value, { stream: true })
-    const lines = buf.split('\n')
-    buf = lines.pop() ?? ''
-    for (const line of lines) {
-      const t = line.trim()
-      if (!t) continue
-      const obj = JSON.parse(t) as { status?: string; error?: string }
-      if (obj.error) throw new Error(obj.error)
-      if (obj.status) onStatus(obj.status)
-    }
-  }
+  await runOllamaTask(baseUrl, '/api/create', payload, (ev) => ev.status && onStatus(ev.status), signal)
 }
 
 export async function pushOllamaModel(
@@ -224,33 +238,44 @@ export async function pushOllamaModel(
   onStatus: (status: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const url = cleanUrl(baseUrl)
-  const res = await fetch(`${url}/api/push`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, stream: true }),
+  await runOllamaTask(baseUrl, '/api/push', { model }, (ev) => ev.status && onStatus(ev.status), signal)
+}
+
+export async function pullOllamaModel(
+  baseUrl: string | undefined,
+  model: string,
+  onStatus: (status: string) => void,
+  onProgress: (percent: number, doneBytes: number, totalBytes: number) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const layers = new Map<string, { total: number; done: number }>()
+  let lastStatus = ''
+  let lastPercent = -1
+  await runOllamaTask(
+    baseUrl,
+    '/api/pull',
+    { model },
+    (ev) => {
+      if (ev.status && ev.status !== lastStatus) onStatus((lastStatus = ev.status))
+      if (!ev.digest || !ev.total) return
+      layers.set(ev.digest, { total: ev.total, done: ev.completed ?? 0 })
+      let total = 0
+      let done = 0
+      for (const l of layers.values()) {
+        total += l.total
+        done += l.done
+      }
+      const percent = Math.floor((done / total) * 100)
+      if (percent !== lastPercent) onProgress((lastPercent = percent), done, total)
+    },
     signal
-  })
-  if (!res.ok || !res.body) {
-    throw new Error(`Ollama /api/push falló (HTTP ${res.status}): ${await res.text().catch(() => '')}`)
-  }
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buf = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buf += decoder.decode(value, { stream: true })
-    const lines = buf.split('\n')
-    buf = lines.pop() ?? ''
-    for (const line of lines) {
-      const t = line.trim()
-      if (!t) continue
-      const obj = JSON.parse(t) as { status?: string; error?: string }
-      if (obj.error) throw new Error(obj.error)
-      if (obj.status) onStatus(obj.status)
-    }
-  }
+  )
+}
+
+/** Ollama añade `:latest` cuando el nombre no lleva etiqueta. */
+export function findPulledManifest<T extends { fullName: string }>(manifests: T[], model: string): T | undefined {
+  const wanted = model.split('/').pop()!.includes(':') ? model : `${model}:latest`
+  return manifests.find((m) => m.fullName.toLowerCase() === wanted.toLowerCase())
 }
 
 /** Mide la velocidad real generando ~128 tokens y lee cuánta memoria ocupa el modelo cargado. */

@@ -12,14 +12,6 @@ const ACTIVE_PROFILES: Array<{ id: string; label: string; status: string; go?: W
   { id: 'peft', label: 'Receta PEFT / Axolotl / TRL', status: 'Disponible', go: 'training-lab' }
 ]
 
-const PLANNED_PROFILES = [
-  'ONNX (+ external data) · Etapa 2',
-  'Torch Export (.pt2) · Plugin',
-  'TensorRT (.engine) · Dependiente de GPU',
-  'Core ML / MLX · Plugin Apple Silicon',
-  'TFLite / ExecuTorch / OpenVINO · Plugins edge'
-]
-
 export function ExportCenter(): React.ReactElement {
   const { models, selectedModelId, activeSteerPrompt, project, setWorkspace, refreshProjectData, notify } = useAppStore()
   const model = models.find((m) => m.id === selectedModelId) ?? null
@@ -246,20 +238,6 @@ export function ExportCenter(): React.ReactElement {
           </tbody>
         </table>
       </div>
-
-      <details className="disclosure">
-        <summary>
-          <span>Perfiles planificados para Etapa 2 / Plugins ({PLANNED_PROFILES.length})</span>
-          <span className="muted" style={{ fontSize: 11 }}>Ver matriz</span>
-        </summary>
-        <div className="disclosure-body">
-          <div className="row">
-            {PLANNED_PROFILES.map((p) => (
-              <span key={p} className="pill">{p}</span>
-            ))}
-          </div>
-        </div>
-      </details>
     </>
   )
 }

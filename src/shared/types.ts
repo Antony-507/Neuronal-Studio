@@ -125,6 +125,8 @@ export interface ModelRecord {
   ollamaRef?: string
   notes?: string
   inspectionError?: string
+  /** El archivo ya no está en disco. Solo lo rellena el listado. */
+  missing?: boolean
 }
 
 export interface TensorStatsResult {
@@ -522,7 +524,8 @@ export interface TokenLogprobItem {
 
 export interface OllamaStreamEvent {
   requestId: string
-  type: 'token' | 'done' | 'error'
+  /** `thinking`: razonamiento previo a la respuesta; llega en `token`, pero no forma parte de ella. */
+  type: 'token' | 'thinking' | 'done' | 'error'
   token?: string
   tokenLogprobs?: TokenLogprobItem[]
   error?: string

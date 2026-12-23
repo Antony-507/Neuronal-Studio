@@ -189,7 +189,7 @@ export function SettingsWorkspace(): React.ReactElement {
                   <input type="checkbox" checked={allowNetworkDownloads} onChange={(e) => setAllowNetworkDownloads(e.target.checked)} />
                   Permitir descargas de red
                 </label>
-                <div className="muted" style={{ fontSize: 11.5, marginLeft: 24 }}>Desbloquea: reservado, aún sin uso.</div>
+                <div className="muted" style={{ fontSize: 11.5, marginLeft: 24 }}>Desbloquea: Descargar modelos de Ollama en Hub.</div>
               </div>
               <div>
                 <label className="row">

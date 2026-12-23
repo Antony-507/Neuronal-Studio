@@ -1,10 +1,10 @@
 {
-  "name": "neuralforge-studio",
-  "productName": "NeuralForge Studio",
+  "name": "neuronal-studio",
+  "productName": "Neuronal Studio",
   "version": "0.1.0",
   "description": "IDE local-first para inspeccionar, desfragmentar, editar, evaluar y exportar modelos de IA",
   "main": "out/main/index.js",
-  "author": "NeuralForge Studio",
+  "author": "Neuronal Studio",
   "license": "MIT",
   "scripts": {
     "predev": "install-electron",

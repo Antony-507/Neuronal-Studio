@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}html,body{width:1920px;height:1080px;overflow:hidden;background:#0b0c0e}
+body{font-family:'Segoe UI Variable Display','Segoe UI',sans-serif;color:#ededef;-webkit-font-smoothing:antialiased}
+.abs{position:absolute}.mono{font-family:'Cascadia Code',Consolas,monospace;font-feature-settings:'calt' 0}
+#bg{inset:0;background:radial-gradient(1400px 900px at 70% 20%,#191c24 0,#101217 48%,#0b0c0e 100%)}
+#glow{width:1300px;height:1300px;border-radius:50%;background:radial-gradient(circle,rgba(142,154,208,.20),rgba(142,154,208,.06) 42%,transparent 68%)}
+#dots{inset:0;background-image:radial-gradient(rgba(255,255,255,.055) 1.2px,transparent 1.3px);background-size:40px 40px;-webkit-mask-image:radial-gradient(900px 620px at 60% 40%,#000,transparent)}
+#grain{inset:0;opacity:.05;mix-blend-mode:screen;z-index:100}#stage>.sc{position:absolute;inset:0}
+.win{position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0;border-radius:14px;overflow:hidden;background:#0b0c0e;border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.4),0 50px 110px rgba(0,0,0,.6),0 0 120px rgba(142,154,208,.10)}
+.win img,.win svg{position:absolute;inset:0;width:1440px;height:900px;display:block}
+.k{font-size:22px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;color:#8e9ad0}
+.m{overflow:hidden;display:block}.m>span{display:inline-block;padding-bottom:.12em}
+.card{position:absolute;background:linear-gradient(160deg,#1a1d23,#111318);border:1px solid rgba(255,255,255,.09);border-radius:24px;box-shadow:0 2px 8px rgba(0,0,0,.4),0 40px 90px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07)}
+.box{position:absolute;background:#0f1115;border:1px solid rgba(255,255,255,.09);border-radius:14px}
+.mu{color:#8b919d}.te{color:#6d7481}.ac{color:#a9b3e0}.gr{color:#34d399}.am{color:#eab308}.re{color:#f87171}
+.ic{display:inline-block;vertical-align:middle}.chip{display:inline-flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;font-size:20px;font-weight:600}
+</style><body><div id=bg class=abs></div><div id=glow class=abs></div><div id=dots class=abs></div><div id=stage></div>
+<div id=hud class=abs style="left:120px;top:1040px;width:1680px;height:5px;z-index:99"></div><img id=grain class=abs src=grain.png><script src=film.js></script>

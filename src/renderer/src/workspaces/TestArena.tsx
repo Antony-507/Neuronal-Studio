@@ -9,6 +9,7 @@ interface ChatMsg {
   content: string
   metrics?: OllamaStreamEvent['metrics']
   logprobs?: TokenLogprobItem[]
+  thinking?: string
 }
 
 interface BatchResult {
@@ -78,28 +79,32 @@ export function TestArena(): React.ReactElement {
     targetModel: string,
     history: { role: 'user' | 'assistant'; content: string }[],
     effectiveSystem: string,
-    onDone: (text: string, metrics?: OllamaStreamEvent['metrics'], lps?: TokenLogprobItem[]) => void,
-    onToken: (tok: string, lps: TokenLogprobItem[]) => void
+    onDone: (text: string, metrics?: OllamaStreamEvent['metrics'], lps?: TokenLogprobItem[], thinking?: string) => void,
+    onToken: (tok: string, lps: TokenLogprobItem[], thinking: string) => void
   ): string => {
     const requestId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     let acc = ''
+    let thinking = ''
     const lpAcc: TokenLogprobItem[] = []
     const unsub = window.nf.onOllamaStream((ev) => {
       if (ev.requestId !== requestId) return
       if (ev.type === 'token' && ev.token) {
         acc += ev.token
         if (ev.tokenLogprobs) lpAcc.push(...ev.tokenLogprobs)
-        onToken(acc, [...lpAcc])
+        onToken(acc, [...lpAcc], thinking)
+      } else if (ev.type === 'thinking') {
+        thinking += ev.token ?? ''
+        onToken(acc, [...lpAcc], thinking)
       } else if (ev.type === 'done') {
         unsub()
         setActiveReqIds((prev) => prev.filter((id) => id !== requestId))
-        onDone(acc, ev.metrics, [...lpAcc])
+        onDone(acc, ev.metrics, [...lpAcc], thinking)
       } else if (ev.type === 'error') {
         unsub()
         setActiveReqIds((prev) => prev.filter((id) => id !== requestId))
         if (/cancelado/i.test(ev.error || '')) notify('info', 'Cancelado')
         else notify('err', ev.error || 'Error en streaming Ollama')
-        onDone(acc || `[Error: ${ev.error}]`)
+        onDone(acc || `[Error: ${ev.error}]`, undefined, undefined, thinking)
       }
     })
 
@@ -139,17 +144,17 @@ export function TestArena(): React.ReactElement {
       modelA,
       toHistory(messagesA),
       sysA,
-      (full, metrics, logprobs) => {
+      (full, metrics, logprobs, thinking) => {
         setMessagesA((prev) => {
           const copy = [...prev]
-          copy[copy.length - 1] = { role: 'assistant', content: full, metrics, logprobs }
+          copy[copy.length - 1] = { role: 'assistant', content: full, metrics, logprobs, thinking }
           return copy
         })
       },
-      (partial, logprobs) => {
+      (partial, logprobs, thinking) => {
         setMessagesA((prev) => {
           const copy = [...prev]
-          copy[copy.length - 1] = { role: 'assistant', content: partial, logprobs }
+          copy[copy.length - 1] = { role: 'assistant', content: partial, logprobs, thinking }
           return copy
         })
       }
@@ -163,17 +168,17 @@ export function TestArena(): React.ReactElement {
         targetB,
         toHistory(messagesB),
         sysB,
-        (full, metrics, logprobs) => {
+        (full, metrics, logprobs, thinking) => {
           setMessagesB((prev) => {
             const copy = [...prev]
-            copy[copy.length - 1] = { role: 'assistant', content: full, metrics, logprobs }
+            copy[copy.length - 1] = { role: 'assistant', content: full, metrics, logprobs, thinking }
             return copy
           })
         },
-        (partial, logprobs) => {
+        (partial, logprobs, thinking) => {
           setMessagesB((prev) => {
             const copy = [...prev]
-            copy[copy.length - 1] = { role: 'assistant', content: partial, logprobs }
+            copy[copy.length - 1] = { role: 'assistant', content: partial, logprobs, thinking }
             return copy
           })
         }
@@ -247,7 +252,7 @@ export function TestArena(): React.ReactElement {
         description={
           ollamaError
             ? `${ollamaError}. Ejecuta 'ollama serve' localmente y asegúrate de tener un modelo instalado. Arena prueba modelos de Ollama, no el modelo elegido en Hub.`
-            : 'Ollama está activo pero aún no tiene modelos instalados (ej. ollama pull gemma4). Arena prueba modelos de Ollama, no el modelo elegido en Hub.'
+            : 'Ollama está activo pero aún no tiene modelos instalados. Descarga uno en Modelos > Ollama. Arena prueba modelos de Ollama, no el modelo elegido en Hub.'
         }
         action={
           <div className="row">
@@ -288,6 +293,15 @@ export function TestArena(): React.ReactElement {
           <div className="muted" style={{ fontSize: 10.5, marginBottom: 3 }}>
             {m.role === 'user' ? 'Prompt' : title}
           </div>
+          {m.thinking && (
+            <details className="disclosure" open={!m.content} style={{ marginBottom: 6 }}>
+              <summary>
+                <span>Razonamiento</span>
+                <span className="muted" style={{ fontSize: 11 }}>{m.content || m.metrics ? 'Ver' : 'Pensando'}</span>
+              </summary>
+              <div className="disclosure-body muted" style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{m.thinking}</div>
+            </details>
+          )}
           {captureLogprobs && m.logprobs && m.logprobs.length > 0 ? (
             <div style={{ lineHeight: 1.7 }}>
               {m.logprobs.map((lp, idx) => {
@@ -309,7 +323,7 @@ export function TestArena(): React.ReactElement {
               })}
             </div>
           ) : (
-            <div style={{ whiteSpace: 'pre-wrap' }}>{m.content || '...'}</div>
+            <div style={{ whiteSpace: 'pre-wrap' }}>{m.content || (m.metrics ? 'El modelo terminó sin escribir una respuesta.' : '...')}</div>
           )}
           {m.metrics && (
             <div className="muted mono" style={{ fontSize: 10.5, marginTop: 6 }}>

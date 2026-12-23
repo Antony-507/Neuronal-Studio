@@ -7,8 +7,9 @@ import type {
   ModelInspection,
   ModelRecord
 } from '../../shared/types'
-import { ensureDir, writeTextAtomic } from './atomic'
+import { ensureDir, fileExists, isSameFile, normPathKey, writeTextAtomic } from './atomic'
 import { sha256FileStream } from './hash'
+import { readManifestLayers } from './ollamaStore'
 
 export function buildInventoryMarkdown(model: ModelRecord, inspection: ModelInspection): string {
   const lines: string[] = [
@@ -94,14 +95,14 @@ language:
 license: ${opts.license || 'unknown'}
 base_model: ${opts.baseModel}
 tags:
-  - neuralforge-studio
+  - neuronal-studio
   - ${opts.architecture || 'llm'}
 ---
 
 # ${opts.name}
 
 ## Propósito
-${opts.purpose || 'Modelo inspeccionado/adaptado con NeuralForge Studio.'}
+${opts.purpose || 'Modelo inspeccionado/adaptado con Neuronal Studio.'}
 
 ## Modelo base y arquitectura
 - **Base:** ${opts.baseModel}
@@ -238,7 +239,7 @@ export function buildTrlTrainScript(opts: {
   loraAlpha: number
   maxSeqLength?: number
 }): string {
-  return `# Script generado por NeuralForge Studio — requiere torch, transformers, peft, trl, datasets${opts.method === 'qlora' ? ', bitsandbytes' : ''}
+  return `# Script generado por Neuronal Studio — requiere torch, transformers, peft, trl, datasets${opts.method === 'qlora' ? ', bitsandbytes' : ''}
 import json
 import torch
 from datasets import load_dataset
@@ -349,7 +350,7 @@ DST = ${JSON.stringify(opts.outputPath)}
 OPS = json.loads(${JSON.stringify(JSON.stringify(activeOps))})
 
 if os.path.abspath(SRC) == os.path.abspath(DST) or (os.path.exists(DST) and os.path.samefile(SRC, DST)):
-    raise RuntimeError("Seguridad NeuralForge: destino no puede coincidir con archivo original.")
+    raise RuntimeError("Seguridad Neuronal Studio: destino no puede coincidir con archivo original.")
 
 tensors = load_file(SRC)
 modified = 0
@@ -558,14 +559,135 @@ print(f"Checkpoint experimental guardado en {OUT_DIR}")
 `
 }
 
-export async function verifiedCopyFile(
+/** Nombre propuesto en «Guardar como»: Windows no admite los `:` de Ollama ni las barras. */
+export function safeFileName(name: string): string {
+  return name.replace(/[<>:"/\\|?*]/g, '-')
+}
+
+const COMPANION_SUFFIX: Record<string, string> = {
+  'application/vnd.ollama.image.projector': '-mmproj',
+  'application/vnd.ollama.image.adapter': '-adapter',
+  'application/vnd.ollama.image.draft': '-draft'
+}
+
+/** Un modelo de Ollama puede tener visión, borrador o adaptadores en archivos aparte: también son el modelo. */
+export async function planModelCopy(record: ModelRecord, destPath: string): Promise<{ src: string; dest: string }[]> {
+  if (await isSameFile(destPath, record.primaryPath)) {
+    throw new Error('La copia no puede sobrescribir el archivo original. Elige otro nombre.')
+  }
+  if (await fileExists(destPath)) {
+    throw new Error(`Ya existe ${destPath}. Elige otro nombre para la copia.`)
+  }
+  const plan = [{ src: record.primaryPath, dest: destPath }]
+  if (record.source !== 'ollama-manifest') return plan
+  const layers = await readManifestLayers(record.relatedPaths[0], path.dirname(record.primaryPath)).catch(() => undefined)
+  if (!layers) throw new Error('No se encuentra el manifiesto de Ollama de este modelo. Vuelve a vincularlo en Modelos.')
+  const { dir, name, ext } = path.parse(destPath)
+  const seen: Record<string, number> = {}
+  for (const layer of layers) {
+    const suffix = COMPANION_SUFFIX[layer.mediaType]
+    if (!suffix) continue
+    seen[suffix] = (seen[suffix] ?? 0) + 1
+    const dest = path.join(dir, `${name}${suffix}${seen[suffix] > 1 ? `-${seen[suffix]}` : ''}${ext}`)
+    const src = path.join(path.dirname(record.primaryPath), layer.digest.replace(':', '-'))
+    if (await isSameFile(dest, src)) {
+      throw new Error('La copia no puede sobrescribir el archivo original. Elige otro nombre.')
+    }
+    if (await fileExists(dest)) throw new Error(`Ya existe ${dest}. Elige otro nombre para la copia.`)
+    plan.push({ src, dest })
+  }
+  return plan
+}
+
+const copyDestsInUse = new Set<string>()
+
+export async function copyModelFiles(
+  plan: { src: string; dest: string }[],
+  options?: { signal?: AbortSignal; onProgress?: (percent: number, msg: string) => void }
+): Promise<{ bytes: number; files: { path: string; sha256: string; bytes: number }[] }> {
+  const reserved: string[] = []
+  for (const f of plan) {
+    const key = normPathKey(f.dest)
+    if (reserved.includes(key) || copyDestsInUse.has(key)) {
+      throw new Error(`Otro trabajo ya está escribiendo en ${f.dest}. Elige otro nombre.`)
+    }
+    reserved.push(key)
+  }
+  for (const key of reserved) copyDestsInUse.add(key)
+
+  const staged: { tmpPath: string; dest: string; sha256: string; bytes: number }[] = []
+  const published: string[] = []
+  try {
+    for (const f of plan) {
+      for (const other of plan) {
+        if (await isSameFile(f.dest, other.src)) {
+          throw new Error('La copia no puede sobrescribir un archivo original. Elige otro nombre.')
+        }
+      }
+      if (await fileExists(f.dest)) {
+        throw new Error(`Ya existe ${f.dest}. Elige otro nombre para la copia.`)
+      }
+    }
+
+    const sizes = await Promise.all(plan.map(async (f) => (await fs.promises.stat(f.src)).size))
+    const bytes = sizes.reduce((a, b) => a + b, 0)
+    let before = 0
+
+    // Fase 1: copiar y verificar todos los archivos en staging antes de tocar ningún destino final.
+    for (const [i, f] of plan.entries()) {
+      const res = await stageVerifiedCopy(f.src, f.dest, {
+        signal: options?.signal,
+        onProgress: (p, msg) =>
+          options?.onProgress?.(
+            Math.floor(((before + (sizes[i] * p) / 100) / (bytes || 1)) * 100),
+            plan.length > 1 ? `Archivo ${i + 1} de ${plan.length}: ${msg}` : msg
+          )
+      })
+      staged.push({ tmpPath: res.tmpPath, dest: f.dest, sha256: res.destSha256, bytes: res.bytes })
+      // Ollama nombra cada archivo por su hash: una copia fiel de un original dañado no vale.
+      const expected = /^sha256-([0-9a-f]{64})$/.exec(path.basename(f.src))?.[1]
+      if (expected && expected !== res.srcSha256) {
+        throw new Error(`El archivo de origen está dañado (${path.basename(f.src)}). Vuelve a descargar el modelo en Ollama.`)
+      }
+      before += sizes[i]
+    }
+
+    // Fase 2: comprobar de nuevo que ningún destino apareció mientras copiábamos y publicarlos.
+    for (const s of staged) {
+      if (await fileExists(s.dest)) {
+        throw new Error(`Ya existe ${s.dest}. Elige otro nombre para la copia.`)
+      }
+    }
+    for (const s of staged) {
+      await fs.promises.rename(s.tmpPath, s.dest)
+      s.tmpPath = ''
+      published.push(s.dest)
+    }
+
+    options?.onProgress?.(100, 'Copia atómica verificada correctamente')
+    return {
+      bytes,
+      files: staged.map((s) => ({ path: s.dest, sha256: s.sha256, bytes: s.bytes }))
+    }
+  } catch (err) {
+    await Promise.all([
+      ...staged.filter((s) => s.tmpPath).map((s) => fs.promises.unlink(s.tmpPath).catch(() => {})),
+      ...published.map((p) => fs.promises.unlink(p).catch(() => {}))
+    ])
+    throw err
+  } finally {
+    for (const key of reserved) copyDestsInUse.delete(key)
+  }
+}
+
+async function stageVerifiedCopy(
   srcPath: string,
   destPath: string,
   options?: {
     signal?: AbortSignal
     onProgress?: (percent: number, msg: string) => void
   }
-): Promise<{ srcSha256: string; destSha256: string; bytes: number }> {
+): Promise<{ tmpPath: string; srcSha256: string; destSha256: string; bytes: number }> {
   await ensureDir(path.dirname(destPath))
   const tmpPath = path.join(path.dirname(destPath), `.staging-${crypto.randomUUID()}.tmp`)
   const stat = await fs.promises.stat(srcPath)
@@ -623,6 +745,9 @@ export async function verifiedCopyFile(
   const destSha256 = await sha256FileStream(tmpPath, {
     signal: options?.signal,
     onProgress: (p) => options?.onProgress?.(75 + Math.round(p.percent * 0.24), 'Verificando integridad...')
+  }).catch(async (err) => {
+    await fs.promises.unlink(tmpPath).catch(() => {})
+    throw err
   })
 
   if (srcSha256 !== destSha256) {
@@ -630,9 +755,7 @@ export async function verifiedCopyFile(
     throw new Error(`Fallo de verificación round-trip: origen ${srcSha256} != destino ${destSha256}`)
   }
 
-  await fs.promises.rename(tmpPath, destPath)
-  options?.onProgress?.(100, 'Copia atómica verificada correctamente')
-  return { srcSha256, destSha256, bytes: totalBytes }
+  return { tmpPath, srcSha256, destSha256, bytes: totalBytes }
 }
 
 export async function exportInspectionJson(destPath: string, inspection: ModelInspection): Promise<void> {
@@ -645,7 +768,7 @@ export function buildInitModelPythonScript(opts: {
   smokeSteps?: number
 }): string {
   const steps = Math.max(2, Math.min(50, opts.smokeSteps ?? 8))
-  return `# Inicialización desde cero + smoke test forward/backward (M07 NeuralForge Studio)
+  return `# Inicialización desde cero + smoke test forward/backward (M07 Neuronal Studio)
 # Nota científica: verifica validez dimensional y descenso de pérdida en muestra sintética;
 # requiere entrenamiento real posterior en Training Lab para adquirir capacidades útiles.
 import os, json, torch

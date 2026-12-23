@@ -117,7 +117,8 @@ export function friendlyError(message: string): string {
   return msg
 }
 
-const NO_REVISION_JOBS = new Set(['tensor.stats', 'hash.verify', 'python.probe'])
+const NO_REVISION_JOBS = new Set(['tensor.stats', 'hash.verify', 'python.probe', 'ollama.pull'])
+const LIBRARY_JOBS = new Set(['hash.verify', 'quantize.gguf', 'ollama.pull', 'export.roundtrip'])
 /** Descarta la respuesta atrasada de una lectura anterior del proyecto. */
 let projectDataSeq = 0
 
@@ -428,7 +429,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const res = job.result as TensorStatsResult
       set((s) => ({ tensorStats: { ...s.tensorStats, [`${res.modelId}::${res.tensorName}`]: res } }))
     }
-    if ((job.type === 'hash.verify' || job.type === 'quantize.gguf') && job.status === 'committed') {
+    if (LIBRARY_JOBS.has(job.type) && job.status === 'committed') {
       void window.nf.libraryList().then((models) => get().setModels(models))
     }
     // Estos trabajos pueden crear una revisión. Las ediciones no se releen: podría haber una sin guardar.

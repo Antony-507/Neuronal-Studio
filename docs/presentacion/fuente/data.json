@@ -1,0 +1,514 @@
+{
+ "requisitos": "INSPECCIONAR\nMODELOS\nModel Hub\n\nBiblioteca local inmutable con detección por magic bytes y estimación de ajuste en tu hardware.\n\nImportar\nCarpeta HF\nOllama\nAlmacén local Ollama\n2 detectados\nCerrar\nSe encontraron 2 manifiesto(s) Ollama en C:\\Users\\usuario\\.ollama\\models\nAntes de empezar\nActiva \"Permitir descargas de red\" en Ajustes para descargar modelos.\nAbrir Ajustes\nDescargar\nMODELO\tTAMAÑO\tBLOBS\tACCIÓN\nGem2:latest\t4.27 GB\t7\tVincular\ngemma4:e2b\t4.27 GB\t6\tVincular\nTodos\nGGUF\nSafeTensors\nOllama\nMODELO\tARQUITECTURA\tPARÁMETROS\tQUANT / TAMAÑO\tAJUSTE HARDWARE (4K)\tINTEGRIDAD\tACCIONES\n\ngemma4:e2b\nGGUF\n\tgemma4\t4.65B\tQ6_K · 4.27 GB\tOffload híbrido (16/35 capas GPU)\tHash calculado\t\nGrafo\nAñadir\nElige el contexto con el que lo usarás: la caché KV crece con él\nContexto (num_ctx):\n2k (2048 tok)\n4k (4096 tok)\n8k (8192 tok)\n16k (16.384 tok)\n32k (32.768 tok)\n64k (65.536 tok)\n128k (131.072 tok)\nRequisitos para ejecutar gemma4:e2b\nOffload híbrido (15/35 capas GPU)\nEstimación\nTu equipo: Intel(R) UHD Graphics (2.00 GB VRAM) · 15.7 GB RAM · 13th Gen Intel(R) Core(TM) i5-1335U (12 hilos)\nPesos\n3.25 GB\nQ6_K · fijo, no depende del contexto\nCaché KV a 32k\n198.0 MB\nCrece con el contexto (FP16)\nBuffers de cómputo\n352.3 MB\n~10 % extra del runtime\nTotal para ejecutar\n3.78 GB\n~13–32 tok/s (teórico)\n\tUSO\tMEMORIA NECESARIA\tDÓNDE\tEN TU EQUIPO\n\tEjecutar (contexto 32k)\t3.78 GB\tVRAM ideal · si no, VRAM + RAM\t15/35 capas en GPU, resto en RAM\n\tEjecutar solo con CPU\t3.78 GB\tRAM\tRAM utilizable ~12.9 GB\n\tQLoRA 4-bit (entrenar)\t3.23 GB\tVRAM (GPU NVIDIA con CUDA)\tNecesita GPU NVIDIA; tu GPU (Intel(R) UHD Graphics) no sirve para entrenar\n\tLoRA 16-bit (entrenar)\t9.72 GB\tVRAM\tNecesita GPU NVIDIA; tu GPU (Intel(R) UHD Graphics) no sirve para entrenar\n\tAjuste completo (AdamW)\t69.3 GB\tVRAM (varias GPU si no cabe)\tNecesita GPU NVIDIA; tu GPU (Intel(R) UHD Graphics) no sirve para entrenar\n\tDisco\t3.25 GB\tAlmacenamiento\tLibre: 191.6 GB\nContexto máximo: no cabe entero en tu GPU (usa offload GPU + RAM); en RAM hasta 128k tokens (el modelo admite 128k).\nSoftware para ejecutarlo: Ollama o llama.cpp (no necesita Python).\nSoftware para entrenarlo: Python con torch, transformers, peft, trl y datasets (bitsandbytes para QLoRA). Un GGUF no se entrena: hace falta la versión Hugging Face (safetensors) del mismo modelo.\nMedir real\nMedido con Ollama: 13.05 tok/s generando · 121.02 tok/s leyendo el prompt · carga 11.3 s · ocupa 1.14 GB (0 % en GPU)\nEstimación teórica: 6.56 bits/peso, ctx=32768, capas=35, kv_heads=1, head_dim=192, batch=1, KV real de 15 capas (12 con ventana deslizante); entrenamiento con secuencias de 2048 tokens. La cuantización real incluye escalas/metadatos y el entrenamiento depende de activaciones y gradient checkpointing.",
+ "tensor": {
+  "tensorName": "blk.0.ffn_down.weight",
+  "dtype": "Q6_K",
+  "nElements": 9437184,
+  "sampled": true,
+  "sampleCount": 4000000,
+  "supported": true,
+  "min": -0.4853515625,
+  "max": 0.552490234375,
+  "mean": 0.000007541209429502487,
+  "std": 0.028952894320342187,
+  "l2": 57.90579060490384,
+  "sparsity": 0.028415,
+  "nonFinite": 0,
+  "outliers": 1318,
+  "histogram": [
+   {
+    "binStart": -0.4853515625,
+    "binEnd": -0.4691352844238281,
+    "count": 1
+   },
+   {
+    "binStart": -0.4691352844238281,
+    "binEnd": -0.45291900634765625,
+    "count": 0
+   },
+   {
+    "binStart": -0.45291900634765625,
+    "binEnd": -0.4367027282714844,
+    "count": 0
+   },
+   {
+    "binStart": -0.4367027282714844,
+    "binEnd": -0.4204864501953125,
+    "count": 0
+   },
+   {
+    "binStart": -0.4204864501953125,
+    "binEnd": -0.4042701721191406,
+    "count": 0
+   },
+   {
+    "binStart": -0.4042701721191406,
+    "binEnd": -0.38805389404296875,
+    "count": 1
+   },
+   {
+    "binStart": -0.38805389404296875,
+    "binEnd": -0.3718376159667969,
+    "count": 2
+   },
+   {
+    "binStart": -0.3718376159667969,
+    "binEnd": -0.355621337890625,
+    "count": 3
+   },
+   {
+    "binStart": -0.355621337890625,
+    "binEnd": -0.3394050598144531,
+    "count": 1
+   },
+   {
+    "binStart": -0.3394050598144531,
+    "binEnd": -0.32318878173828125,
+    "count": 4
+   },
+   {
+    "binStart": -0.32318878173828125,
+    "binEnd": -0.3069725036621094,
+    "count": 13
+   },
+   {
+    "binStart": -0.3069725036621094,
+    "binEnd": -0.2907562255859375,
+    "count": 13
+   },
+   {
+    "binStart": -0.2907562255859375,
+    "binEnd": -0.2745399475097656,
+    "count": 25
+   },
+   {
+    "binStart": -0.2745399475097656,
+    "binEnd": -0.25832366943359375,
+    "count": 34
+   },
+   {
+    "binStart": -0.25832366943359375,
+    "binEnd": -0.24210739135742188,
+    "count": 36
+   },
+   {
+    "binStart": -0.24210739135742188,
+    "binEnd": -0.22589111328125,
+    "count": 71
+   },
+   {
+    "binStart": -0.22589111328125,
+    "binEnd": -0.20967483520507812,
+    "count": 86
+   },
+   {
+    "binStart": -0.20967483520507812,
+    "binEnd": -0.19345855712890625,
+    "count": 126
+   },
+   {
+    "binStart": -0.19345855712890625,
+    "binEnd": -0.17724227905273438,
+    "count": 198
+   },
+   {
+    "binStart": -0.17724227905273438,
+    "binEnd": -0.1610260009765625,
+    "count": 267
+   },
+   {
+    "binStart": -0.1610260009765625,
+    "binEnd": -0.14480972290039062,
+    "count": 389
+   },
+   {
+    "binStart": -0.14480972290039062,
+    "binEnd": -0.12859344482421875,
+    "count": 656
+   },
+   {
+    "binStart": -0.12859344482421875,
+    "binEnd": -0.11237716674804688,
+    "count": 1372
+   },
+   {
+    "binStart": -0.11237716674804688,
+    "binEnd": -0.096160888671875,
+    "count": 3717
+   },
+   {
+    "binStart": -0.096160888671875,
+    "binEnd": -0.07994461059570312,
+    "count": 12168
+   },
+   {
+    "binStart": -0.07994461059570312,
+    "binEnd": -0.06372833251953125,
+    "count": 41289
+   },
+   {
+    "binStart": -0.06372833251953125,
+    "binEnd": -0.047512054443359375,
+    "count": 128574
+   },
+   {
+    "binStart": -0.047512054443359375,
+    "binEnd": -0.0312957763671875,
+    "count": 324695
+   },
+   {
+    "binStart": -0.0312957763671875,
+    "binEnd": -0.015079498291015625,
+    "count": 637693
+   },
+   {
+    "binStart": -0.015079498291015625,
+    "binEnd": 0.00113677978515625,
+    "count": 907789
+   },
+   {
+    "binStart": 0.00113677978515625,
+    "binEnd": 0.017353057861328125,
+    "count": 898851
+   },
+   {
+    "binStart": 0.017353057861328125,
+    "binEnd": 0.0335693359375,
+    "count": 591230
+   },
+   {
+    "binStart": 0.0335693359375,
+    "binEnd": 0.049785614013671875,
+    "count": 287725
+   },
+   {
+    "binStart": 0.049785614013671875,
+    "binEnd": 0.06600189208984375,
+    "count": 111174
+   },
+   {
+    "binStart": 0.06600189208984375,
+    "binEnd": 0.08221817016601562,
+    "count": 35177
+   },
+   {
+    "binStart": 0.08221817016601562,
+    "binEnd": 0.0984344482421875,
+    "count": 10331
+   },
+   {
+    "binStart": 0.0984344482421875,
+    "binEnd": 0.11465072631835938,
+    "count": 3272
+   },
+   {
+    "binStart": 0.11465072631835938,
+    "binEnd": 0.13086700439453125,
+    "count": 1191
+   },
+   {
+    "binStart": 0.13086700439453125,
+    "binEnd": 0.14708328247070312,
+    "count": 603
+   },
+   {
+    "binStart": 0.14708328247070312,
+    "binEnd": 0.163299560546875,
+    "count": 365
+   },
+   {
+    "binStart": 0.163299560546875,
+    "binEnd": 0.17951583862304688,
+    "count": 284
+   },
+   {
+    "binStart": 0.17951583862304688,
+    "binEnd": 0.19573211669921875,
+    "count": 171
+   },
+   {
+    "binStart": 0.19573211669921875,
+    "binEnd": 0.21194839477539062,
+    "count": 112
+   },
+   {
+    "binStart": 0.21194839477539062,
+    "binEnd": 0.2281646728515625,
+    "count": 82
+   },
+   {
+    "binStart": 0.2281646728515625,
+    "binEnd": 0.24438095092773438,
+    "count": 64
+   },
+   {
+    "binStart": 0.24438095092773438,
+    "binEnd": 0.26059722900390625,
+    "count": 45
+   },
+   {
+    "binStart": 0.26059722900390625,
+    "binEnd": 0.2768135070800781,
+    "count": 31
+   },
+   {
+    "binStart": 0.2768135070800781,
+    "binEnd": 0.29302978515625,
+    "count": 23
+   },
+   {
+    "binStart": 0.29302978515625,
+    "binEnd": 0.3092460632324219,
+    "count": 15
+   },
+   {
+    "binStart": 0.3092460632324219,
+    "binEnd": 0.32546234130859375,
+    "count": 13
+   },
+   {
+    "binStart": 0.32546234130859375,
+    "binEnd": 0.3416786193847656,
+    "count": 8
+   },
+   {
+    "binStart": 0.3416786193847656,
+    "binEnd": 0.3578948974609375,
+    "count": 2
+   },
+   {
+    "binStart": 0.3578948974609375,
+    "binEnd": 0.3741111755371094,
+    "count": 1
+   },
+   {
+    "binStart": 0.3741111755371094,
+    "binEnd": 0.39032745361328125,
+    "count": 2
+   },
+   {
+    "binStart": 0.39032745361328125,
+    "binEnd": 0.4065437316894531,
+    "count": 2
+   },
+   {
+    "binStart": 0.4065437316894531,
+    "binEnd": 0.422760009765625,
+    "count": 1
+   },
+   {
+    "binStart": 0.422760009765625,
+    "binEnd": 0.4389762878417969,
+    "count": 0
+   },
+   {
+    "binStart": 0.4389762878417969,
+    "binEnd": 0.45519256591796875,
+    "count": 0
+   },
+   {
+    "binStart": 0.45519256591796875,
+    "binEnd": 0.4714088439941406,
+    "count": 1
+   },
+   {
+    "binStart": 0.4714088439941406,
+    "binEnd": 0.4876251220703125,
+    "count": 0
+   },
+   {
+    "binStart": 0.4876251220703125,
+    "binEnd": 0.5038414001464844,
+    "count": 0
+   },
+   {
+    "binStart": 0.5038414001464844,
+    "binEnd": 0.5200576782226562,
+    "count": 0
+   },
+   {
+    "binStart": 0.5200576782226562,
+    "binEnd": 0.5362739562988281,
+    "count": 0
+   },
+   {
+    "binStart": 0.5362739562988281,
+    "binEnd": 0.552490234375,
+    "count": 1
+   }
+  ],
+  "modelId": "19e428bd-13d3-409f-b157-e6692e121d87"
+ },
+ "inventario": "INSPECCIONAR\nINSPECCIÓN\nINVENTARIO\nInspección\n\nLee la estructura del modelo sin modificarlo.\n\nArquitectura\nTensores\nInventario\n\ngemma4:e2b · Inventario de tensores por subsistema (no modifica el modelo) y sondas de activación.\n\nEstructura\nActivaciones\nDescomposición por subsistema\nCabecera sin incidencias\nMD\nJSON\nCSV\nCopia SHA\nSUBSISTEMA\tTENSORES\tPARÁMETROS\tPESO EN DISCO\nNormalización\t107\t163.1K\t637.0 KB\nOtros\t72\t27.5M\t33.6 MB\nEmbeddings / Output\t2\t2.75B\t2.10 GB\nAttention\t245\t297.3M\t232.8 MB\nMLP / FFN\t175\t1.57B\t905.5 MB\nDistribución de parámetros por capa (35 capas)",
+ "boveda": "INTERVENIR\nCIRCUITOS\nCircuit & Brain\nHipótesis versionadas\n\nNotas manuales: tú creas los nodos y conexiones que quieras recordar. No es un análisis automático del modelo.\n\nCircuitos\nBóveda (6)\nSincronización bidireccional con Obsidian (Brain/)\nLos enlaces [[concepto]] organizan hipótesis; editar una nota no altera pesos sin aprobación explícita.\nGenerar\nSincronizar\nFalta elegir tu bóveda de Obsidian para sincronizar.\nAjustes\nNOTA MARKDOWN\tESTADO\n00-Overview\\Model.md\tSincronizada\n01-Architecture\\Layers.md\tSincronizada\n02-Tensors\\Index.md\tSincronizada\n03-Concepts\\node-1798058124387.md\tSincronizada\n03-Concepts\\node-1798058125054.md\tSincronizada\n03-Concepts\\node-1798058125707.md\tSincronizada",
+ "ab": "ENTREGAR\nPRUEBAS\nTest Arena\n\nInferencia real, contraste A/B (Base vs. Steered/Candidato), mapa de confianza por token y gates batch.\n\nChat\nA/B\nBatch\nA: Gem2:latest\nA: gemma4:e2b\nB: Gem2:latest\nB: gemma4:e2b\nA=Base limpio vs B=Con Steer\nConfianza tokens\nParámetros de muestreo (Temp 0.2 · Seed 42 · Ctx 4096)\nAjustar\ngemma4:e2b (Base sin Steer)\nPrompt\nEn una frase: ¿cuánto tarda un envío estándar?\ngemma4:e2b (Base sin Steer)\nRazonamiento\nVer\nEl tiempo de entrega de un envío estándar varía significativamente dependiendo del servicio de mensajería, la distancia entre el origen y el destino y las condiciones logísticas actuales.\nTTFT 30932 ms · 17.22 tok/s · 350 tokens\ngemma4:e2b (+ Steer activo)\nPrompt\nEn una frase: ¿cuánto tarda un envío estándar?\ngemma4:e2b (+ Steer activo)\nRazonamiento\nVer\nUn envío estándar generalmente tarda entre tres y cinco días hábiles, ¿en qué más le puedo ayudar?\nTTFT 48886 ms · 16.59 tok/s · 280 tokens\nEnviar",
+ "chat": "ENTREGAR\nPRUEBAS\nTest Arena\n\nInferencia real, contraste A/B (Base vs. Steered/Candidato), mapa de confianza por token y gates batch.\n\nChat\nA/B\nBatch\nA: Gem2:latest\nA: gemma4:e2b\nConfianza tokens\nParámetros de muestreo (Temp 0.2 · Seed 42 · Ctx 4096)\nAjustar\nPrompt\nEn una frase: ¿cuánto tarda un envío estándar?\nGem2:latest\nRazonamiento\nVer\nEl tiempo de entrega de un envío estándar varía significativamente dependiendo del servicio de mensajería, la distancia entre el origen y el destino y las condiciones logísticas actuales.\nTTFT 30932 ms · 17.22 tok/s · 350 tokens\nPrompt\n¿Para qué sirve cuantizar un modelo? Responde en dos frases.\nGem2:latest\nRazonamiento\nVer\nCuantizar un modelo sirve para reducir significativamente su tamaño y acelerar la inferencia al disminuir la precisión de sus parámetros, optimizando así el rendimiento y el consumo de recursos. ¿En qué más le puedo ayudar?\nTTFT 28891 ms · 15.22 tok/s · 476 tokens\nEnviar",
+ "batch": "ENTREGAR\nPRUEBAS\nTest Arena\n\nInferencia real, contraste A/B (Base vs. Steered/Candidato), mapa de confianza por token y gates batch.\n\nChat\nA/B\nBatch\nA: Gem2:latest\nA: gemma4:e2b\nConfianza tokens\nParámetros de muestreo (Temp 0.2 · Seed 42 · Ctx 4096)\nAjustar\nSuite Batch Reproducible\nGate de velocidad (mín. tok/s):\nEjecutar\nUn prompt por línea. Opcional: \"prompt || texto esperado\" (PASS solo si la respuesta lo contiene). El gate de velocidad solo comprueba tok/s.\nPROMPT\tRESPUESTA\tTTFT\tTOK/S\tGATE\nCapital de Francia en una palabra\tLa capital de Francia es París, ¿en qué más le puedo ayudar?\t14546 ms\t17.13\tPASS\n¿Cuánto es 7 por 8? Solo el número\tEl resultado de siete por ocho es cincuenta y seis, ¿en qué más le puedo ayudar?\t15533 ms\t16.22\tFAIL",
+ "olvido": [
+  {
+   "id": "pt-1798058333063",
+   "label": "gemma4 original",
+   "model": "gemma4:e2b",
+   "strategy": "simnpo",
+   "forgetQuality": 0.5,
+   "retainUtility": 1,
+   "forgetPromptsCount": 2,
+   "retainPromptsCount": 2,
+   "timestamp": "2026-12-23T20:38:53.063Z",
+   "source": "measured_ollama"
+  }
+ ],
+ "cuantizar": "INTERVENIR\nCUANTIZAR\nOptimization Lab\n\ngemma4:e2b · Comparativa de perfiles GGUF y offload recomendado en tu equipo.\n\nCtx 2k\nCtx 4k\nCtx 8k\nCtx 32k\nQ2_K\nQ3_K_M\nQ4_K_M\nQ4_0\nQ5_K_M\nQ6_K\nQ8_0\nF16\nCuantizar\nAntes de empezar\nActiva \"Permitir procesos locales\" en Ajustes para ejecutar Python, llama-quantize o mergekit.\nAbrir Ajustes\nInstala llama.cpp (llama-quantize) y configura su ruta en Ajustes\nVer Ajustes\nCuantización actual: Q6_K\nRe-cuantizar un modelo ya cuantizado pierde calidad; mejor partir de F16.\nPERFIL\tBITS/PESO\tPESOS APROX. (ESTIMACIÓN)\tAJUSTE HARDWARE (4K CTX, ESTIMACIÓN)\tTOK/S (ESTIMACIÓN)\tNOTAS\nQ2_K\t3.16\t1.71 GB\tOffload híbrido (33/35 capas GPU)\t25–60\tMínimo tamaño; pérdida de calidad notable\nQ3_K_M\t4\t2.16 GB\tOffload híbrido (26/35 capas GPU)\t19–47\tPara poca memoria; pierde calidad frente a Q4\nQ4_K_M\t4.85\t2.62 GB\tOffload híbrido (21/35 capas GPU)\t16–39\tEquilibrio recomendado calidad / VRAM\nQ4_0\t4.5\t2.43 GB\tOffload híbrido (22/35 capas GPU)\t17–42\t4 bits clásico por bloques de 32\nQ5_K_M\t5.65\t3.06 GB\tOffload híbrido (17/35 capas GPU)\t14–34\tAlta retención semántica con huella moderada\nQ6_K\t6.56\t3.55 GB\tOffload híbrido (14/35 capas GPU)\t12–29\tCasi indistinguible de FP16 en tareas generales\nQ8_0\t8.5\t4.60 GB\tOffload híbrido (10/35 capas GPU)\t9–22\t8 bits con degradación mínima\nF16\t16\t8.66 GB\tOffload híbrido (4/35 capas GPU)\t5–12\t16 bits sin cuantización de bloques",
+ "cuantizarTabla": [
+  [
+   "PERFIL",
+   "BITS/PESO",
+   "PESOS APROX. (ESTIMACIÓN)",
+   "AJUSTE HARDWARE (4K CTX, ESTIMACIÓN)",
+   "TOK/S (ESTIMACIÓN)",
+   "NOTAS"
+  ],
+  [
+   "Q2_K",
+   "3.16",
+   "1.71 GB",
+   "Offload híbrido (33/35 capas GPU)",
+   "25–60",
+   "Mínimo tamaño; pérdida de calidad notable"
+  ],
+  [
+   "Q3_K_M",
+   "4",
+   "2.16 GB",
+   "Offload híbrido (26/35 capas GPU)",
+   "19–47",
+   "Para poca memoria; pierde calidad frente a Q4"
+  ],
+  [
+   "Q4_K_M",
+   "4.85",
+   "2.62 GB",
+   "Offload híbrido (21/35 capas GPU)",
+   "16–39",
+   "Equilibrio recomendado calidad / VRAM"
+  ],
+  [
+   "Q4_0",
+   "4.5",
+   "2.43 GB",
+   "Offload híbrido (22/35 capas GPU)",
+   "17–42",
+   "4 bits clásico por bloques de 32"
+  ],
+  [
+   "Q5_K_M",
+   "5.65",
+   "3.06 GB",
+   "Offload híbrido (17/35 capas GPU)",
+   "14–34",
+   "Alta retención semántica con huella moderada"
+  ],
+  [
+   "Q6_K",
+   "6.56",
+   "3.55 GB",
+   "Offload híbrido (14/35 capas GPU)",
+   "12–29",
+   "Casi indistinguible de FP16 en tareas generales"
+  ],
+  [
+   "Q8_0",
+   "8.5",
+   "4.60 GB",
+   "Offload híbrido (10/35 capas GPU)",
+   "9–22",
+   "8 bits con degradación mínima"
+  ],
+  [
+   "F16",
+   "16",
+   "8.66 GB",
+   "Offload híbrido (4/35 capas GPU)",
+   "5–12",
+   "16 bits sin cuantización de bloques"
+  ]
+ ],
+ "disenar": "INTERVENIR\nDISEÑAR\nModel Builder\n\nExportar guarda un config.json estilo Llama, sin pesos. Inicializar prepara el script que crea pesos aleatorios, sin entrenar. Valida GQA y calcula parámetros (100.09M).\n\nInicializar\nExportar\nNombre\nVocab size\nd_model\nCapas (n_layers)\nn_heads\nn_kv_heads (GQA)\nFFN hidden\nContexto\nCompartir embeddings entrada/salida (tie_word_embeddings)\nCompatibilidad y huella de memoria\nCabe 100% en VRAM\nProyección teórica\nInferencia (Pesos + KV)\n262.8 MB\nPesos 190.9 MB · KV 48.0 MB\nQLoRA 4-bit (entreno)\n75.1 MB\nLoRA 16-bit: 218.3 MB\nOffload GPU sugerido\n12 / 12 capas\n~220–320 tok/s teóric.\nFull SFT (AdamW)\n1.50 GB\n0.3 GFLOPs/tok\nTodas las capas (12/12) + KV cache caben en VRAM estimada disponible.\nVista previa config.json (Hugging Face)\nVer JSON",
+ "config": "{\n  \"architectures\": [\n    \"LlamaForCausalLM\"\n  ],\n  \"model_type\": \"llama\",\n  \"vocab_size\": 32000,\n  \"hidden_size\": 768,\n  \"intermediate_size\": 2048,\n  \"num_hidden_layers\": 12,\n  \"num_attention_heads\": 12,\n  \"num_key_value_heads\": 4,\n  \"max_position_embeddings\": 4096,\n  \"hidden_act\": \"silu\",\n  \"rms_norm_eps\": 0.00001,\n  \"rope_theta\": 10000,\n  \"bos_token_id\": 1,\n  \"eos_token_id\": 2,\n  \"tie_word_embeddings\": true,\n  \"torch_dtype\": \"bfloat16\"\n}",
+ "modelfile": "FROM gemma4:e2b\n\nSYSTEM \"\"\"Eres el asistente de una tienda. Responde en una frase, trata de usted y termina ofreciendo ayuda.\"\"\"\n\nLICENSE \"\"\"apache-2.0\"\"\"\n",
+ "card": "---\nlanguage:\n  - es\n  - en\nlicense: apache-2.0\nbase_model: gemma4:e2b\ntags:\n  - neuronal-studio\n  - gemma4\n---\n\n# Gem2\n\n## Propósito\nAsistente técnico en español que funciona sin conexión\n\n## Modelo base y arquitectura\n- **Base:** gemma4:e2b\n- **Arquitectura:** gemma4\n- **Formato de entrega:** gguf\n- **Licencia:** apache-2.0\n\n## Cambios y metodología\nRevisión activa: rev-1798058345808-ee18f4\n\n## Evaluación\nÚltima evaluación (gemma4 original, gemma4:e2b): olvido 50%, utilidad retenida 100%\n\n## Limitaciones y advertencias\nNo certifica eliminación absoluta tras unlearning; la cuantización introduce aproximación numérica.\n",
+ "yaml": "merge_method: slerp\ndtype: bfloat16\nbase_model: \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mini-llama-b\"\nparameters:\n  t: 0.5\nmodels:\n  - model: \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mini-llama-b\"\n  - model: \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mini-llama-a\"\n",
+ "entrenar": "INTERVENIR\nENTRENAR\nTraining Lab\n\nPresets rápidos estilo LLaMA-Factory/Axolotl, previsualización de plantilla de tokens y splits reproducibles.\n\nImportar\nAntes de empezar\nActiva \"Permitir procesos locales\" en Ajustes para ejecutar Python, llama-quantize o mergekit.\nAbrir Ajustes\nSe generan scripts y config; para ejecutar instala torch, transformers, peft y trl en Python\nVer Ajustes\n1 Proyecto\n2 Modelo (carpeta HF)\n3 Dataset\n4 Generar\n5 Entrenar\nDataset: soporte.jsonl\n5 train · 1 val · 0 test\nVista previa de chat-template (LlamaForCausalLM) · Ilustrativo, el entrenamiento usa la plantilla real del tokenizer:\n<|im_start|>user\n{\"messages\":[{\"role\":\"user\",\"content\":\"¿Cómo restablezco mi contraseña?\"},{\"role\":\"assistant\",\"content\":\"Abre Cuenta, pulsa Seguridad y elige Restablecer.\"}]}<|im_end|>\n<|im_start|>assistant\n<|im_end|>\nLongitud estimada muestra #1: ~58 tokens\nElige un preset de entrenamiento\nTRL\nAxolotl\nGenerar\nQLoRA 4-bit (Bajo VRAM)\nNF4 + adaptadores r=16 para GPUs de 6–12 GB\nCPU-Staged FSDP QLoRA\nCarga escalonada en RAM estilo Axolotl para modelos grandes\nLoRA 16-bit Estándar\nAlta fidelidad BF16 con r=32\nSFT Completo\nActualiza todos los pesos (modelos pequeños o mucha VRAM)\nAjustes avanzados (LR=0.0002, Batch=4×4, Epochs=3, Tokens=2048, Seed=42)\nEditar",
+ "script": "# Script generado por Neuronal Studio — requiere torch, transformers, peft, trl, datasets\nimport json\nimport torch\nfrom datasets import load_dataset\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom trl import SFTConfig, SFTTrainer\nfrom peft import LoraConfig\n\nMODEL_PATH = \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mini-llama-a\"\nDATASET_PATH = \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mi-asistente.nforge\\\\datasets\\\\ds-1798058371731\\\\train.jsonl\"\nOUTPUT_DIR = \"C:\\\\Users\\\\Public\\\\Neuronal-demo\\\\mi-asistente.nforge/adapters/run_1798058376786\"\nMETHOD = \"lora\"\nMAX_SEQ_LENGTH = 2048\n# TRL renombró max_seq_length a max_length.\nSEQ_ARG = \"max_length\" if \"max_length\" in SFTConfig.__dataclass_fields__ else \"max_seq_length\"\nUSE_BF16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()\n# Un ajuste completo en fp16 puro diverge (NaN): se carga en fp32 y se usa AMP fp16.\nUSE_FP16_AMP = METHOD == \"sft\" and torch.cuda.is_available() and not USE_BF16\nDTYPE = torch.bfloat16 if USE_BF16 else (torch.float16 if torch.cuda.is_available() and not USE_FP16_AMP else torch.float32)\n\ntokenizer = AutoTokenizer.from_pretrained(MODEL_PATH)\nif tokenizer.pad_token is None:\n    tokenizer.pad_token = tokenizer.eos_token\n\n\ndef split_row(row):\n    prompt = row.get(\"instruction\") or row.get(\"prompt\") or row.get(\"question\") or \"\"\n    if row.get(\"input\"):\n        prompt = f\"{prompt}\\n\\n{row['input']}\"\n    answer = row.get(\"output\") or row.get(\"response\") or row.get(\"answer\") or row.get(\"completion\") or \"\"\n    return prompt, answer\n\n\ndef to_messages(row):\n    \"\"\"Conversación: TRL aplica la plantilla de chat real del modelo.\"\"\"\n    prompt, answer = split_row(row)\n    return {\"messages\": [{\"role\": \"user\", \"content\": prompt}, {\"role\": \"assistant\", \"content\": answer}]}\n\n\ndef to_text(row):\n    \"\"\"Modelos base sin plantilla de chat: texto plano terminado en EOS.\"\"\"\n    prompt, answer = split_row(row)\n    return {\"text\": f\"{prompt}\\n\\n{answer}{tokenizer.eos_token}\"}\n\n\ndataset = load_dataset(\"json\", data_files=DATASET_PATH, split=\"train\")\n# Columnas \"messages\" o \"text\" ya las entiende TRL; el resto se convierte.\nif \"messages\" not in dataset.column_names and \"text\" not in dataset.column_names:\n    formatter = to_text if tokenizer.chat_template is None else to_messages\n    dataset = dataset.map(formatter, remove_columns=dataset.column_names)\nmodel = AutoModelForCausalLM.from_pretrained(MODEL_PATH, torch_dtype=DTYPE, device_map=\"auto\" if torch.cuda.is_available() else None)\n\npeft_config = LoraConfig(r=32, lora_alpha=64, lora_dropout=0.05, task_type=\"CAUSAL_LM\")\n\nargs = SFTConfig(\n    output_dir=OUTPUT_DIR,\n    learning_rate=0.0002,\n    per_device_train_batch_size=4,\n    gradient_accumulation_steps=4,\n    num_train_epochs=3,\n    max_grad_norm=1,\n    seed=42,\n    bf16=USE_BF16,\n    fp16=USE_FP16_AMP,\n    logging_steps=1,\n    save_strategy=\"epoch\",\n    report_to=\"none\",\n    **{SEQ_ARG: MAX_SEQ_LENGTH},\n)\n\ntrainer = SFTTrainer(\n    model=model,\n    args=args,\n    train_dataset=dataset,\n    processing_class=tokenizer,\n    peft_config=peft_config,\n)\ntrainer.train()\ntrainer.save_model(OUTPUT_DIR)\ntokenizer.save_pretrained(OUTPUT_DIR)\nprint(json.dumps({\"done\": True, \"output_dir\": OUTPUT_DIR}))\n",
+ "revs": [
+  {
+   "id": "rev-1798058077379-b58bff",
+   "parents": [],
+   "operation": "model.link",
+   "args": {
+    "modelId": "19e428bd-13d3-409f-b157-e6692e121d87",
+    "name": "gemma4:e2b",
+    "format": "gguf"
+   },
+   "sourceHashes": {},
+   "appVersion": "0.1.0",
+   "platform": "win32-x64",
+   "status": "committed",
+   "createdAt": "2026-12-23T20:34:37.379Z",
+   "summary": "Vinculado modelo base gemma4:e2b (GGUF)"
+  },
+  {
+   "id": "rev-1798058344858-6164e3",
+   "parents": [
+    "rev-1798058077379-b58bff"
+   ],
+   "operation": "export.modelfile",
+   "args": {
+    "path": "C:\\Users\\Public\\Neuronal-demo\\mi-asistente.nforge\\exports\\Modelfile"
+   },
+   "sourceHashes": {},
+   "appVersion": "0.1.0",
+   "platform": "win32-x64",
+   "status": "committed",
+   "createdAt": "2026-12-23T20:39:04.858Z",
+   "summary": "Modelfile de gemma4:e2b"
+  },
+  {
+   "id": "rev-1798058345808-ee18f4",
+   "parents": [
+    "rev-1798058344858-6164e3"
+   ],
+   "operation": "export.neuralir",
+   "args": {
+    "path": "C:\\Users\\Public\\Neuronal-demo\\mi-asistente.nforge\\exports\\neuralir_rev-1798058077379-b58bff.json"
+   },
+   "sourceHashes": {},
+   "appVersion": "0.1.0",
+   "platform": "win32-x64",
+   "status": "committed",
+   "createdAt": "2026-12-23T20:39:05.808Z",
+   "summary": "NeuralIR exportado"
+  },
+  {
+   "id": "rev-1798058371743-7dcbdb",
+   "parents": [
+    "rev-1798058345808-ee18f4"
+   ],
+   "operation": "dataset.import",
+   "args": {
+    "datasetId": "ds-1798058371731",
+    "license": "CC-BY-4.0"
+   },
+   "sourceHashes": {},
+   "appVersion": "0.1.0",
+   "platform": "win32-x64",
+   "seed": 42,
+   "status": "committed",
+   "createdAt": "2026-12-23T20:39:31.743Z",
+   "summary": "Dataset importado: soporte.jsonl (6 filas, seed 42)"
+  }
+ ],
+ "historial": "SISTEMA\nHISTORIAL\nRevisions DAG\n\nmi-asistente.nforge · HEAD activo: rev-1798058371743-7dcbdb\n\nmodel.link rev-179805807 [committed]\nexport.modelfile rev-179805834 [committed]\nexport.neuralir rev-179805834 [committed]\ndataset.import rev-179805837 [committed]\nReact Flow\nREVISIÓN\tOPERACIÓN\tRESUMEN\tESTADO\tACCIÓN\nrev-179805837174\tdataset.import\tDataset importado: soporte.jsonl (6 filas, seed 42)\tHEAD\t\nrev-179805834580\texport.neuralir\tNeuralIR exportado\tcommitted\t\nActivar\nrev-179805834485\texport.modelfile\tModelfile de gemma4:e2b\tcommitted\t\nActivar\nrev-179805807737\tmodel.link\tVinculado modelo base gemma4:e2b (GGUF)\tcommitted\t\nActivar\nComparar diff entre dos revisiones\nAbrir diff\nRevisión A...\nrev-1798058077 (model.link)\nrev-1798058344 (export.modelfile)\nrev-1798058345 (export.neuralir)\nrev-1798058371 (dataset.import)\nRevisión B...\nrev-1798058077 (model.link)\nrev-1798058344 (export.modelfile)\nrev-1798058345 (export.neuralir)\nrev-1798058371 (dataset.import)\nmodel.link → export.neuralir · committed → committed\nPARÁMETRO\tA\tB\nmodelId\t19e428bd-13d3-409f-b157-e6692e121d87\t—\nname\tgemma4:e2b\t—\nformat\tgguf\t—\npath\t—\tC:\\Users\\Public\\Neuronal-demo\\mi-asistente.nforge\\exports\\neuralir_rev-1798058077379-b58bff.json",
+ "api": "SISTEMA\nAJUSTES\nSettings & Local API\n\nRutas de runtimes, permisos de seguridad, servidor local OpenAI (127.0.0.1) y hardware detectado.\n\nGeneral\nAPI\nHardware\nGuardar\nEndpoint Local Compatible con OpenAI & Telemetría llmfit\nEscucha exclusivamente en 127.0.0.1 (loopback local). Inyecta automáticamente tu Steering efímero si está activo.\nDetener\nEstado\nACTIVO :1337\nPeticiones servidas\n0\nSteering inyectado\nActivo\nToken\n••••••••••••••••••••••••\nMostrar\nCopiar\n/health es público; el resto de rutas exigen Authorization: Bearer <token>.\nRutas disponibles (GET /v1/models, POST /v1/chat/completions, GET /api/v1/system):\ncurl http://127.0.0.1:1337/v1/chat/completions \\\n  -H \"Authorization: Bearer <token>\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"gemma4:latest\",\"messages\":[{\"role\":\"user\",\"content\":\"Hola\"}]}'",
+ "hardware": "SISTEMA\nAJUSTES\nSettings & Local API\n\nRutas de runtimes, permisos de seguridad, servidor local OpenAI (127.0.0.1) y hardware detectado.\n\nGeneral\nAPI\nHardware\nGuardar\nHardware detectado\nDetectar\nCPU\n13th Gen Intel(R) Core(TM) i5-1335U\n12 hilos\nGPU\nIntel(R) UHD Graphics\n2048 MB VRAM\nRAM Libre / Total\n1.81 GB / 15.7 GB\nDisco Libre\n191.6 GB\nPython: 3.14.11 · Torch: No · Transformers: No · PEFT: No · TRL: No · bitsandbytes: No · mergekit: No · llama-quantize: No · TransformerLens: No · CUDA: No · Ollama: 0.40.24\nCAPACIDAD\tESTADO\tDETALLE\nreadInspect\tActiva\tLectores GGUF y SafeTensors integrados\nhashVerify\tActiva\tVerificación SHA-256 en streaming integrada\nstructuralDefrag\tActiva\tInventario estructural y round-trip integrados\nollamaChat\tActiva\tOllama conectado (0.40.24)\nollamaCreate\tActiva\tDisponible vía Ollama /api/create\nollamaPush\tLimitada\tPermiso de publicación desactivado en Ajustes\nquantizeGguf\tLimitada\tInstala llama.cpp (llama-quantize) y configura su ruta en Ajustes\nmergeModels\tLimitada\tSe genera receta YAML; para ejecutar instala mergekit (mergekit-yaml)\ntrainPython\tLimitada\tSe generan scripts y config; para ejecutar instala torch, transformers, peft y trl en Python\ninterpretabilitySae\tLimitada\tRequiere Python con torch y transformers (modo experimental/plan)\nfactualWeightEdit\tLimitada\tSteering efímero y pila edits.json activos; para hornear SafeTensors instala torch y safetensors\nunlearningExec\tLimitada\tGenera script NPO/SimNPO y mide Pareto en Ollama; para ejecutar en pesos instala torch, transformers y datasets"
+}

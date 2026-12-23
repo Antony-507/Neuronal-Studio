@@ -1,11 +1,35 @@
 import path from 'path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { AppController } from './ipc'
+import { carryOverUserData, LEGACY_NAME } from './services/userData'
 
-app.setName('NeuralForge Studio')
+app.setName('Neuronal Studio')
+try {
+  const userData = app.getPath('userData')
+  carryOverUserData(path.join(path.dirname(userData), LEGACY_NAME), userData)
+} catch (err) {
+  console.error('No se pudieron traer los datos de la versión anterior:', err)
+}
 
 let mainWindow: BrowserWindow | null = null
 const controller = new AppController()
+
+/** Salir corta los trabajos en marcha: mejor preguntar que perder horas de entrenamiento. */
+function confirmQuit(event: { preventDefault: () => void }): void {
+  const active = controller.activeJobTitles()
+  if (active.length === 0) return
+  const options: Electron.MessageBoxSyncOptions = {
+    type: 'warning',
+    buttons: ['Cerrar y cancelar', 'Seguir'],
+    defaultId: 1,
+    cancelId: 1,
+    title: 'Hay trabajos en marcha',
+    message: `Si cierras, se cancelarán:\n${active.slice(0, 5).join('\n')}${active.length > 5 ? `\ny ${active.length - 5} más` : ''}`
+  }
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  const choice = mainWindow ? dialog.showMessageBoxSync(mainWindow, options) : dialog.showMessageBoxSync(options)
+  if (choice !== 0) event.preventDefault() // solo se cierra con un sí explícito
+}
 
 function createWindow(): void {
   const iconPath = path.join(__dirname, '../../resources/icon.png')
@@ -14,7 +38,7 @@ function createWindow(): void {
     height: 920,
     minWidth: 1080,
     minHeight: 700,
-    title: 'NeuralForge Studio',
+    title: 'Neuronal Studio',
     backgroundColor: '#0b0c0e',
     autoHideMenuBar: true,
     icon: iconPath,
@@ -56,12 +80,28 @@ function createWindow(): void {
     void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
 
+  // En macOS cerrar la ventana no sale de la app: allí se pregunta en `before-quit`.
+  mainWindow.on('close', (event) => {
+    if (process.platform !== 'darwin') confirmQuit(event)
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
   })
 }
 
+// Una sola copia abierta: dos escribirían la misma biblioteca y los mismos trabajos.
+const isFirstInstance = app.requestSingleInstanceLock()
+if (!isFirstInstance) app.quit()
+
+app.on('second-instance', () => {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+})
+
 void app.whenReady().then(async () => {
+  if (!isFirstInstance) return
   await controller.init(() => mainWindow)
   controller.registerIpc(() => mainWindow)
   createWindow()
@@ -73,7 +113,12 @@ void app.whenReady().then(async () => {
   })
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (process.platform === 'darwin') confirmQuit(event)
+})
+
+// Aquí ya no se puede cancelar la salida: es seguro cortar los trabajos.
+app.on('will-quit', () => {
   void controller.shutdown()
 })
 

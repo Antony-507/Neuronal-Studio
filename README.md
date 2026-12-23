@@ -1,10 +1,10 @@
-# NeuralForge Studio
+# Neuronal Studio
 
 IDE de escritorio local-first (**Electron + React 19 + TypeScript + React Flow**) diseñado con **baja carga visual** para inspeccionar, comparar, intervenir, fusionar, entrenar, evaluar y exportar modelos de IA sin modificar jamás los pesos originales.
 
-<p align="center"><img src="build/icon.png" width="120" alt="NeuralForge Studio"></p>
+<p align="center"><img src="build/icon.png" width="120" alt="Neuronal Studio"></p>
 
-**Cómo usarla:** [guía completa paso a paso](GUIA_DE_USO.md) · [video tutorial](docs/tutorial/neuralforge-tutorial.mp4)
+**Cómo usarla:** [guía completa paso a paso](GUIA_DE_USO.md) · [video tutorial](docs/tutorial/neuronal-studio-tutorial.mp4) · [video de presentación](docs/presentacion/neuronal-studio-presentacion.mp4)
 
 ## Diseño de Interfaz de Baja Carga Cognitiva
 
@@ -35,6 +35,8 @@ IDE de escritorio local-first (**Electron + React 19 + TypeScript + React Flow**
 ## Desarrollo y Verificación
 
 ```bash
+git clone https://github.com/Antony-507/Neuronal-Studio.git
+cd Neuronal-Studio
 npm install
 npm run typecheck
 npm test
@@ -56,15 +58,14 @@ $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npm run dist:win
 ```
 
-El instalador se genera en `release/NeuralForge Studio Setup 0.1.0.exe`.
+El instalador se genera en `release/Neuronal Studio Setup 0.1.0.exe`.
 
 ### macOS 13 o posterior (`.dmg` Intel + Apple Silicon vía GitHub Actions)
 
 macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github/workflows/build.yml` que genera ambos instaladores en `windows-latest` y `macos-latest`:
 
-1. Sube este proyecto a un repositorio de GitHub (`git remote add origin ...` y `git push -u origin main`).
-2. Ejecuta **Actions → Build Desktop Installers → Run workflow** o publica un tag (`git tag v0.1.0 && git push origin v0.1.0`).
-3. Descarga el artefacto `neuralforge-studio-macos-latest` con el `.dmg`.
+1. En [el repositorio](https://github.com/Antony-507/Neuronal-Studio), ejecuta **Actions → Build Desktop Installers → Run workflow** o publica un tag (`git tag v0.1.0 && git push origin v0.1.0`).
+2. Descarga el artefacto `neuronal-studio-macos-latest` con el `.dmg`.
 
 ### Aviso sobre aplicaciones sin firma digital
 

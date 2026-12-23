@@ -316,7 +316,7 @@ export async function detectModelFormatByMagic(filePath: string): Promise<{
       }
     }
     if (filePath.toLowerCase().endsWith('.onnx')) {
-      return { format: 'onnx-planned', detail: 'Formato ONNX detectado (soporte planificado en etapa 2)' }
+      return { format: 'onnx-planned', detail: 'Formato ONNX detectado: la app no lo admite. Importa la versión GGUF o SafeTensors del mismo modelo.' }
     }
     const hexMagic = head.subarray(0, Math.min(8, head.length)).toString('hex')
     return {

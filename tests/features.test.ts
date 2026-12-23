@@ -29,6 +29,10 @@ describe('API local', () => {
   const port = 18951
   let received: { options?: Record<string, unknown> } = {}
   const ollama = http.createServer((req, res) => {
+    if (req.url === '/api/tags') {
+      res.end('{"models":[{"name":"gemma4:e2b"},{"name":"otro:latest"}]}')
+      return
+    }
     let raw = ''
     req.on('data', (c) => (raw += c))
     req.on('end', () => {
@@ -49,7 +53,11 @@ describe('API local', () => {
     const upstream = (ollama.address() as net.AddressInfo).port
     srv = new LocalOpenAiServer({
       getOllamaUrl: () => `http://127.0.0.1:${upstream}`,
-      getLibraryModels: () => [],
+      getLibraryModels: () =>
+        [
+          { name: 'gemma4:e2b', ollamaRef: 'gemma4:e2b', architecture: 'gemma4', importedAt: '' },
+          { name: 'suelto.gguf', importedAt: '' }
+        ] as ModelRecord[],
       getSystemInfo: async () => ({}) as never
     })
     await srv.start(port)
@@ -57,6 +65,11 @@ describe('API local', () => {
   afterAll(async () => {
     await srv.stop()
     ollama.close()
+  })
+
+  it('no repite un modelo que está en Ollama y también en la biblioteca', async () => {
+    const { data } = (await (await fetch(`http://127.0.0.1:${port}/v1/models`)).json()) as { data: { id: string }[] }
+    expect(data.map((m) => m.id)).toEqual(['gemma4:e2b', 'otro:latest', 'suelto.gguf'])
   })
 
   it('reenvía max_tokens y stop, y avisa si la respuesta se cortó', async () => {

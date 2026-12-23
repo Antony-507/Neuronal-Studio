@@ -1,5 +1,5 @@
 appId: com.neuralforge.studio
-productName: NeuralForge Studio
+productName: Neuronal Studio
 directories:
   output: release
   buildResources: build
@@ -36,4 +36,4 @@ mac:
   identity: null
   hardenedRuntime: false
 dmg:
-  title: NeuralForge Studio
+  title: Neuronal Studio

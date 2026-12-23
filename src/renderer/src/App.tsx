@@ -268,7 +268,7 @@ export function App(): React.ReactElement {
 
           <div className="topbar-brand">
             <img className="brand-logo" src={logoUrl} alt="" aria-hidden="true" />
-            <span>NeuralForge</span>
+            <span>Neuronal Studio</span>
           </div>
 
           <div className="topbar-divider" />
@@ -554,7 +554,7 @@ export function App(): React.ReactElement {
       {guideOpen && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={closeGuide}>
           <div className="modal-box" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: 0, fontSize: 15 }}>Cómo usar NeuralForge</h3>
+            <h3 style={{ margin: 0, fontSize: 15 }}>Cómo usar Neuronal Studio</h3>
             <p className="muted" style={{ margin: 0 }}>
               Cada pantalla muestra arriba lo que le falta (proyecto, modelo, permisos o programas) con un botón para resolverlo.
             </p>

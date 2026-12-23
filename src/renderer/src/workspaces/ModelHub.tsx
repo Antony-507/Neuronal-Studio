@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { FolderOpen, HardDriveDownload, Network, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { Download, FolderOpen, HardDriveDownload, Network, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { HardwareFitResult, MemoryEstimate, ModelRecord, OllamaManifestRecord } from '../../../shared/types'
-import { EmptyState, formatBytes, formatParams, rowAction } from '../components/Common'
+import { EmptyState, Requirements, formatBytes, formatParams, rowAction } from '../components/Common'
 import { HardwareFitPill } from '../components/Visuals'
 import { RunRequirements } from '../components/RunRequirements'
 import { useAppStore } from '../store'
@@ -17,6 +17,7 @@ export function ModelHub(): React.ReactElement {
     refreshAll,
     notify,
     project,
+    settings,
     refreshProjectData,
     setWorkspace
   } = useAppStore()
@@ -26,6 +27,7 @@ export function ModelHub(): React.ReactElement {
   const [ctxSim, setCtxSim] = useState<number>(4096)
   const [ollamaScanMsg, setOllamaScanMsg] = useState<string>('')
   const [ollamaManifests, setOllamaManifests] = useState<OllamaManifestRecord[]>([])
+  const [pullName, setPullName] = useState('')
   const [estimate, setEstimate] = useState<MemoryEstimate | null>(null)
   const [rowFits, setRowFits] = useState<Record<string, HardwareFitResult>>({})
 
@@ -150,6 +152,18 @@ export function ModelHub(): React.ReactElement {
     }
   }
 
+  const canPull = Boolean(settings?.permissions.allowNetworkDownloads && pullName.trim())
+  const handlePull = async (): Promise<void> => {
+    if (!canPull) return
+    try {
+      await window.nf.ollamaPullModel(pullName)
+      setPullName('')
+      notify('info', 'Descarga iniciada: el avance está en Trabajos. Al terminar aparecerá en la lista.')
+    } catch (err) {
+      notify('err', (err as Error).message)
+    }
+  }
+
   const handleImportOllama = async (m: OllamaManifestRecord): Promise<void> => {
     try {
       const res = await window.nf.ollamaImportManifest(m)
@@ -231,6 +245,27 @@ export function ModelHub(): React.ReactElement {
             </button>
           </div>
           <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>{ollamaScanMsg}</div>
+          <Requirements needs={['ollama', 'download']} />
+          <form
+            className="row"
+            style={{ margin: '8px 0' }}
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handlePull()
+            }}
+          >
+            <input
+              aria-label="Modelo de Ollama para descargar"
+              className="input"
+              style={{ minWidth: 280 }}
+              placeholder="Nombre en Ollama, ej. gemma4:e2b"
+              value={pullName}
+              onChange={(e) => setPullName(e.target.value)}
+            />
+            <button className="btn" type="submit" disabled={!canPull}>
+              <Download size={14} /> Descargar
+            </button>
+          </form>
           {ollamaManifests.length > 0 && (
             <table className="table">
               <thead>
@@ -336,6 +371,11 @@ export function ModelHub(): React.ReactElement {
                         <span style={{ fontWeight: 600 }}>{m.name}</span>
                         <span className="pill" style={{ fontSize: 10 }}>{m.format.toUpperCase()}</span>
                       </div>
+                      {m.missing && (
+                        <div className="muted" style={{ fontSize: 11 }} title={m.primaryPath}>
+                          El archivo se borró o se movió. Impórtalo de nuevo o quítalo.
+                        </div>
+                      )}
                       {m.inspectionError && (
                         <div className="muted" style={{ fontSize: 11 }}>{m.inspectionError}</div>
                       )}
@@ -349,14 +389,14 @@ export function ModelHub(): React.ReactElement {
                     <td>
                       <span
                         className={`pill ${
-                          m.hashStatus === 'verified'
-                            ? 'pill-ok'
-                            : m.hashStatus === 'mismatch'
-                              ? 'pill-err'
+                          m.missing || m.hashStatus === 'mismatch'
+                            ? 'pill-err'
+                            : m.hashStatus === 'verified'
+                              ? 'pill-ok'
                               : ''
                         }`}
                       >
-                        {hashLabel[m.hashStatus]}
+                        {m.missing ? 'No encontrado' : hashLabel[m.hashStatus]}
                       </span>
                     </td>
                     <td>
@@ -379,7 +419,7 @@ export function ModelHub(): React.ReactElement {
                               ? 'No disponible: una carpeta HF no tiene un único archivo que hashear'
                               : 'Calcular SHA-256'
                           }
-                          disabled={m.source === 'hf-folder'}
+                          disabled={m.source === 'hf-folder' || m.missing}
                           onClick={() => void handleVerify(m)}
                         >
                           <ShieldCheck size={13} />

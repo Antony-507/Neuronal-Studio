@@ -1,0 +1,6 @@
+out/
+voz-*/
+durs.json
+film.json
+clips.json
+__pycache__/

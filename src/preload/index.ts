@@ -179,6 +179,7 @@ const api = {
   ollamaChatAbort: (requestId: string): Promise<boolean> => ipcRenderer.invoke('nf:ollama-chat-abort', requestId),
   ollamaCreateModel: (payload: Record<string, unknown>): Promise<JobRecord> =>
     ipcRenderer.invoke('nf:ollama-create-model', payload),
+  ollamaPullModel: (model: string): Promise<JobRecord> => ipcRenderer.invoke('nf:ollama-pull-model', model),
   ollamaPushModel: (model: string): Promise<JobRecord> => ipcRenderer.invoke('nf:ollama-push-model', model),
 
   runQuantizeGguf: (args: { modelId: string; outPath: string; quantType: string }): Promise<JobRecord> =>
@@ -203,6 +204,6 @@ const api = {
   }
 }
 
-export type NeuralForgeApi = typeof api
+export type NeuronalStudioApi = typeof api
 
 contextBridge.exposeInMainWorld('nf', api)

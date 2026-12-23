@@ -30,7 +30,9 @@ import {
   buildOpenUnlearningScript,
   buildTransformerLensProbeScript,
   buildTrlTrainScript,
-  verifiedCopyFile
+  copyModelFiles,
+  planModelCopy,
+  safeFileName
 } from './services/exporters'
 import { sha256FileStream } from './services/hash'
 import { JobManager } from './services/jobs'
@@ -43,7 +45,9 @@ import {
 } from './services/obsidian'
 import {
   createOllamaModel,
+  findPulledManifest,
   listOllamaTags,
+  pullOllamaModel,
   pushOllamaModel,
   benchmarkOllamaModel,
   showOllamaModel,
@@ -103,7 +107,13 @@ export class AppController {
     })
   }
 
+  activeJobTitles(): string[] {
+    return this.jobs.activeTitles()
+  }
+
   async shutdown(): Promise<void> {
+    // Lo primero y sin esperas: fuera de Windows, los procesos lanzados podrían sobrevivir a la app.
+    this.jobs.cancelAll()
     for (const ctrl of this.chatControllers.values()) {
       ctrl.abort()
     }
@@ -148,7 +158,7 @@ export class AppController {
       const win = getWindow()
       const res = await dialog.showSaveDialog(win ?? undefined!, {
         title: opts?.title || 'Guardar archivo',
-        defaultPath: opts?.defaultPath
+        defaultPath: opts?.defaultPath && safeFileName(opts.defaultPath)
       })
       return res.canceled ? null : res.filePath ?? null
     })
@@ -157,7 +167,7 @@ export class AppController {
       const win = getWindow()
       const res = await dialog.showSaveDialog(win ?? undefined!, {
         title: opts.title || 'Guardar archivo',
-        defaultPath: opts.defaultPath
+        defaultPath: opts.defaultPath && safeFileName(opts.defaultPath)
       })
       if (res.canceled || !res.filePath) return null
       await writeTextAtomic(res.filePath, opts.content)
@@ -239,7 +249,7 @@ export class AppController {
     )
 
     // Library & inspection
-    ipcMain.handle('nf:library-list', () => this.library.list())
+    ipcMain.handle('nf:library-list', () => this.library.listWithPresence())
 
     ipcMain.handle('nf:library-import-file', async (_e, filePath: string) => {
       if (typeof filePath !== 'string' || !filePath) throw new Error('Ruta de archivo inválida')
@@ -410,19 +420,22 @@ export class AppController {
       if (record.source === 'hf-folder') {
         throw new Error('La copia round-trip directa aplica a archivos individuales GGUF o SafeTensors')
       }
+      const plan = await planModelCopy(record, args.destPath)
       const projectId = this.projects.getCurrent()?.id
       return this.jobs.enqueue('export.roundtrip', `Copia verificada: ${record.name}`, async (ctx) => {
-        const res = await verifiedCopyFile(record.primaryPath, args.destPath, {
+        const res = await copyModelFiles(plan, {
           signal: ctx.signal,
           onProgress: (p, msg) => ctx.progress(p, msg)
         })
-        ctx.log(`Round-trip SHA-256 verificado: ${res.destSha256}`)
+        for (const f of res.files) ctx.log(`SHA-256 verificado: ${f.path} (${f.sha256})`)
+        // La copia entra en la biblioteca con el nombre que eligió el usuario, no con el del modelo original.
+        const { record: copy } = await this.library.importFile(args.destPath, path.parse(args.destPath).name)
         await this.recordRevision(projectId, ctx, 'export.copy', `Copia verificada de ${record.name}`, {
           modelId: record.id,
-          destPath: args.destPath,
-          sha256: res.destSha256
+          newModelId: copy.id,
+          files: res.files
         })
-        return res
+        return { ...res, newModelId: copy.id }
       })
     })
 
@@ -572,6 +585,38 @@ export class AppController {
         })
       }
     )
+
+    ipcMain.handle('nf:ollama-pull-model', async (_e, name: string) => {
+      if (!this.settings.permissions.allowNetworkDownloads) {
+        throw new Error('Permiso de descargas de red desactivado en Ajustes.')
+      }
+      const model = typeof name === 'string' ? name.trim() : ''
+      if (!/^[\w.-]+([/:][\w.-]+)*$/.test(model)) throw new Error('Nombre de modelo inválido. Ejemplo: gemma4:e2b')
+      const ok = await this.confirmDialog(
+        getWindow(),
+        'Descargar modelo con Ollama',
+        `Tu servidor Ollama descargará "${model}" de su registro.\nPuede ocupar varios GB en disco. Si lo cancelas, Ollama podrá reanudarlo después.`
+      )
+      if (!ok) throw new Error('Descarga cancelada')
+
+      return this.jobs.enqueue('ollama.pull', `Descargar ${model}`, async (ctx) => {
+        const gb = (n: number): string => (n / 1024 ** 3).toFixed(2)
+        await pullOllamaModel(
+          this.settings.ollamaUrl,
+          model,
+          (status) => ctx.log(status),
+          (p, done, total) => ctx.progress(p, `${p}% (${gb(done)} de ${gb(total)} GB)`),
+          ctx.signal
+        )
+        const manifest = findPulledManifest((await scanOllamaStore(this.settings.ollamaModelsDir)).manifests, model)
+        if (!manifest) {
+          ctx.log('Descargado, pero no está en la carpeta local de Ollama: revisa su ruta en Ajustes.')
+          return { model }
+        }
+        const { record } = await this.library.importOllamaManifest(manifest)
+        return { model, newModelId: record.id }
+      })
+    })
 
     ipcMain.handle('nf:ollama-push-model', async (_e, model: string) => {
       if (!this.settings.permissions.allowPublish) {

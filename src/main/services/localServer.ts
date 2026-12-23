@@ -132,7 +132,7 @@ export class LocalOpenAiServer {
         const models = this.deps.getLibraryModels()
         this.sendJson(res, 200, {
           status: 'ok',
-          service: 'NeuralForge Local Endpoint',
+          service: 'Neuronal Studio Local Endpoint',
           host: '127.0.0.1',
           port: this.port,
           system: sys,
@@ -143,8 +143,9 @@ export class LocalOpenAiServer {
       }
 
       if (req.method === 'GET' && (pathname === '/v1/models' || pathname === '/api/v1/models')) {
-        const lib = this.deps.getLibraryModels()
         const ollama = await listOllamaTags(this.deps.getOllamaUrl())
+        const served = new Set(ollama.models.map((m) => m.name))
+        const lib = this.deps.getLibraryModels().filter((m) => !served.has(m.ollamaRef || m.name))
         const data = [
           ...ollama.models.map((m) => ({
             id: m.name,
@@ -156,7 +157,7 @@ export class LocalOpenAiServer {
             id: m.ollamaRef || m.name,
             object: 'model',
             created: Math.floor(new Date(m.importedAt).getTime() / 1000) || Math.floor(Date.now() / 1000),
-            owned_by: `neuralforge-${m.format}`,
+            owned_by: `neuronal-studio-${m.format}`,
             meta: {
               paramCount: m.paramCount,
               quantization: m.quantization,

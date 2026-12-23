@@ -175,7 +175,7 @@ export function ConfirmDialog({
   )
 }
 
-export type Requirement = 'project' | 'model' | 'ollama' | 'exec' | 'publish' | keyof BackendCapabilities['capabilities']
+export type Requirement = 'project' | 'model' | 'ollama' | 'exec' | 'publish' | 'download' | keyof BackendCapabilities['capabilities']
 
 /**
  * Lista lo que falta para usar la pantalla, cada punto con el botón que lo resuelve.
@@ -194,6 +194,8 @@ export function Requirements({ needs }: { needs: Requirement[] }): React.ReactEl
       missing.push({ key: need, text: 'Ollama no responde. Ábrelo (o instálalo desde ollama.com) y reintenta.', action: 'Reintentar', run: () => void refreshBackends() })
     else if (need === 'exec' && settings && !settings.permissions.allowExternalCodeExec)
       missing.push({ key: need, text: 'Activa "Permitir procesos locales" en Ajustes para ejecutar Python, llama-quantize o mergekit.', action: 'Abrir Ajustes', run: toSettings })
+    else if (need === 'download' && settings && !settings.permissions.allowNetworkDownloads)
+      missing.push({ key: need, text: 'Activa "Permitir descargas de red" en Ajustes para descargar modelos.', action: 'Abrir Ajustes', run: toSettings })
     else if (need === 'publish' && settings && !settings.permissions.allowPublish)
       missing.push({ key: need, text: 'Activa "Permitir publicación remota" en Ajustes.', action: 'Abrir Ajustes', run: toSettings })
     else if (need in (backends?.capabilities ?? {})) {

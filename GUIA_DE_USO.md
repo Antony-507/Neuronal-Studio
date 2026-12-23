@@ -1,12 +1,14 @@
-# Guía completa de NeuralForge Studio
+# Guía completa de Neuronal Studio
 
-NeuralForge Studio es una aplicación de escritorio local para **inspeccionar, modificar, probar y entregar modelos de lenguaje** (GGUF, SafeTensors/Hugging Face y modelos de Ollama).
+Neuronal Studio es una aplicación de escritorio local para **inspeccionar, modificar, probar y entregar modelos de lenguaje** (GGUF, SafeTensors/Hugging Face y modelos de Ollama).
 
 Principios:
 - Todo ocurre en tu equipo.
 - El modelo original **nunca se sobrescribe**: cada cambio produce un archivo o una revisión nueva.
 
-Video tutorial: [`docs/tutorial/neuralforge-tutorial.mp4`](docs/tutorial/neuralforge-tutorial.mp4)
+Video tutorial: [`docs/tutorial/neuronal-studio-tutorial.mp4`](docs/tutorial/neuronal-studio-tutorial.mp4)
+
+Video de presentación (qué hace cada sección y qué obtienes): [`docs/presentacion/neuronal-studio-presentacion.mp4`](docs/presentacion/neuronal-studio-presentacion.mp4)
 
 ---
 
@@ -26,7 +28,7 @@ Video tutorial: [`docs/tutorial/neuralforge-tutorial.mp4`](docs/tutorial/neuralf
 ## 1. Instalación y arranque
 
 ### Windows (`.exe`)
-1. Ejecuta `release/NeuralForge Studio Setup 0.1.0.exe`.
+1. Ejecuta `release/Neuronal Studio Setup 0.1.0.exe`.
 2. Si aparece **SmartScreen** (el instalador no tiene certificado comercial), pulsa **Más información → Ejecutar de todas formas**.
 3. Elige la carpeta de instalación. El asistente crea accesos directos en el Escritorio y en el Menú Inicio.
 
@@ -36,7 +38,7 @@ Necesita macOS 13 o posterior.
 El `.dmg` (Intel + Apple Silicon) se genera con GitHub Actions:
 1. Sube el proyecto a un repositorio de GitHub.
 2. Ve a **Actions → Build Desktop Installers → Run workflow** (o publica un tag `v0.1.0`).
-3. Descarga el artefacto `neuralforge-studio-macos-latest` y abre el `.dmg`.
+3. Descarga el artefacto `neuronal-studio-macos-latest` y abre el `.dmg`.
 4. La primera vez, haz **clic derecho → Abrir** para autorizarlo en Gatekeeper.
 
 ### Desde el código fuente
@@ -51,7 +53,7 @@ Para generar el instalador de Windows:
 npm run dist:win
 ```
 
-Al abrir la app por primera vez aparece la ventana **Cómo usar NeuralForge**, con seis pasos y un botón para ir a cada pantalla. Puedes reabrirla en cualquier momento con el icono **?** de la barra superior.
+Al abrir la app por primera vez aparece la ventana **Cómo usar Neuronal Studio**, con seis pasos y un botón para ir a cada pantalla. Puedes reabrirla en cualquier momento con el icono **?** de la barra superior.
 
 ---
 
@@ -149,8 +151,9 @@ pip install bitsandbytes
 - **Archivo:** un `.gguf` o `.safetensors`.
 - **Carpeta:** un modelo de Hugging Face con `config.json` y pesos.
 - **Almacén local Ollama:** lista los modelos que ya descargaste con Ollama y los importa sin copiarlos.
+- **Descargar** (dentro del panel de Ollama): escribe un nombre como `gemma4:e2b` y tu Ollama lo descarga. Requiere Ollama en marcha y **Ajustes → Permitir descargas de red**. El avance se ve en **Trabajos** y, al terminar, el modelo aparece en la biblioteca.
 
-La lista se puede filtrar por formato. Quitar un modelo de la biblioteca **no borra el archivo**.
+La lista se puede filtrar por formato. Quitar un modelo de la biblioteca **no borra el archivo**. Si el archivo se borra o se mueve, la fila muestra **No encontrado**.
 
 **Ficha del modelo:** arquitectura, parámetros, cuantización, contexto máximo, licencia y estado del hash SHA-256 (verificado o no).
 
@@ -301,6 +304,7 @@ Requiere Ollama en marcha.
 
 - **Chat:**
   - conversa con cualquier modelo de Ollama, aplicando la instrucción de sistema del Editor;
+  - si el modelo piensa antes de responder (como gemma4), su **Razonamiento** se ve aparte y se pliega al llegar la respuesta;
   - **Confianza tokens** muestra la probabilidad de cada token (logprobs);
   - muestra métricas reales: tiempo al primer token, tok/s y tiempo de carga.
 - **A/B:** envía el mismo prompt a dos modelos (por ejemplo, el original y el modificado) y compara las respuestas lado a lado.
@@ -315,7 +319,7 @@ Requiere Ollama en marcha.
   - la plantilla usa el formato de Ollama, no el de Hugging Face;
   - se guarda en `exports/`.
 - **Grafo NeuralIR:** exporta la representación intermedia del modelo (`.json`).
-- **Copia verificada:** copia el modelo y comprueba que el SHA-256 coincide.
+- **Copia SHA:** copia el modelo entero y comprueba que el SHA-256 coincide. Si es de Ollama y tiene visión o borrador, los guarda al lado (`-mmproj`, `-draft`). La copia aparece en la biblioteca con el nombre que elijas.
 
 ### 5.12 Publicar (Entregar)
 - **README / Model Card:** genera la ficha del modelo con:
@@ -342,7 +346,7 @@ Tres pestañas: **General**, **API** y **Hardware**. Pulsa **Guardar** tras camb
   - ejecutable de Python;
   - bóveda externa de Obsidian.
 - **Permisos:**
-  - descargas de red;
+  - **descargas de red** (descargar modelos de Ollama desde Modelos);
   - **procesos locales** (Python / llama-quantize / mergekit);
   - publicación remota.
 - **Backends detectados:** versión de Python, paquetes instalados (torch, transformers, peft, trl, bitsandbytes, mergekit…), CUDA disponible y `llama-quantize` encontrado.

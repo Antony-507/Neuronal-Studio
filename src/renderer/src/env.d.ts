@@ -1,7 +1,7 @@
-import type { NeuralForgeApi } from '../../preload/index'
+import type { NeuronalStudioApi } from '../../preload/index'
 
 declare global {
   interface Window {
-    nf: NeuralForgeApi
+    nf: NeuronalStudioApi
   }
 }

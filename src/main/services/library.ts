@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
 import type { ModelInspection, ModelRecord, OllamaManifestRecord } from '../../shared/types'
-import { ensureDir, normPathKey, readJson, writeJsonAtomic } from './atomic'
+import { ensureDir, fileExists, normPathKey, readJson, writeJsonAtomic } from './atomic'
 import { detectModelFormatByMagic, inspectGgufFile } from './gguf'
 import { inspectHuggingFaceFolder, inspectSafetensorsFile } from './safetensors'
 
@@ -20,6 +20,11 @@ export class ModelLibrary {
 
   list(): ModelRecord[] {
     return [...this.records]
+  }
+
+  /** `missing` se calcula al leer y no se guarda: el archivo puede volver (disco externo, carpeta movida). */
+  async listWithPresence(): Promise<ModelRecord[]> {
+    return Promise.all(this.records.map(async (r) => ({ ...r, missing: !(await fileExists(r.primaryPath)) })))
   }
 
   get(id: string): ModelRecord | undefined {
@@ -55,10 +60,13 @@ export class ModelLibrary {
   }
 
   /** Por manifiesto y no por blob: un modelo derivado comparte los pesos con su base. */
-  private findOllama(manifestPath: string): ModelRecord | undefined {
-    const key = normPathKey(manifestPath)
-    return this.records.find(
-      (r) => r.source === 'ollama-manifest' && r.relatedPaths[0] !== undefined && normPathKey(r.relatedPaths[0]) === key
+  private findOllama(m: OllamaManifestRecord): ModelRecord | undefined {
+    const key = normPathKey(m.manifestPath)
+    const mine = this.records.filter((r) => r.source === 'ollama-manifest')
+    // Por nombre si Ollama ha movido el manifiesto de carpeta al actualizarse.
+    return (
+      mine.find((r) => r.relatedPaths[0] !== undefined && normPathKey(r.relatedPaths[0]) === key) ??
+      mine.find((r) => r.ollamaRef === m.fullName)
     )
   }
 
@@ -67,7 +75,7 @@ export class ModelLibrary {
     await writeJsonAtomic(this.libraryPath, this.records)
   }
 
-  async importFile(filePath: string): Promise<{ record: ModelRecord; inspection?: ModelInspection }> {
+  async importFile(filePath: string, name?: string): Promise<{ record: ModelRecord; inspection?: ModelInspection }> {
     const stat = await fs.stat(filePath)
     const detected = await detectModelFormatByMagic(filePath)
     const existing = this.findImported(filePath)
@@ -101,7 +109,7 @@ export class ModelLibrary {
 
     const record: ModelRecord = {
       id,
-      name: inspection.modelName || baseName,
+      name: name || inspection.modelName || baseName,
       format: inspection.format,
       source: 'local-file',
       primaryPath: filePath,
@@ -158,7 +166,7 @@ export class ModelLibrary {
 
   async importOllamaManifest(m: OllamaManifestRecord): Promise<{ record: ModelRecord; inspection?: ModelInspection }> {
     const primary = m.modelBlobPath || m.manifestPath
-    const existing = this.findOllama(m.manifestPath)
+    const existing = this.findOllama(m)
     const id = existing?.id ?? crypto.randomUUID()
     const related = [m.manifestPath, ...m.layers.map((l) => l.blobPath)]
     const modelLayer = m.layers.find((l) => l.mediaType === 'application/vnd.ollama.image.model')

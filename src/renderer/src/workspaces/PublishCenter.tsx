@@ -35,7 +35,7 @@ export function PublishCenter(): React.ReactElement {
         }
       }
       const card = await window.nf.buildModelCard({
-        name: targetName || model?.name || 'modelo-neuralforge',
+        name: targetName || model?.name || 'modelo-neuronal',
         baseModel: fromBase || 'desconocido',
         architecture: model?.architecture || 'desconocida',
         license: model?.license || 'unknown',
@@ -129,7 +129,7 @@ export function PublishCenter(): React.ReactElement {
             />
           </label>
           <label className="field-label">
-            Origen (modelo Ollama o ruta GGUF)
+            Origen (modelo que ya está en Ollama)
             <input
               className="input"
               value={fromBase}
