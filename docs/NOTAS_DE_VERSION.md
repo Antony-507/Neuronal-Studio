@@ -5,16 +5,13 @@ Primera versión pública. Inspecciona, edita, fusiona, entrena, cuantiza y prue
 ## Descarga
 
 - **Windows 10/11 (x64):** el archivo `.exe`.
-- **macOS 13 o posterior:** el `.dmg` con `arm64` para Apple Silicon; el otro, para Intel.
+- **macOS:** todavía no hay descarga. Se puede generar desde el código en un Mac con `npm run dist:mac`.
 
 `SHA256SUMS.txt` contiene las huellas para comprobar que la descarga está completa.
 
 ## Al abrirla por primera vez
 
-La app no lleva un certificado comercial, así que el sistema avisará:
-
-- **Windows:** **Más información → Ejecutar de todas formas**.
-- **macOS:** intenta abrirla una vez y luego ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
+La app no lleva un certificado comercial, así que Windows avisará. Pulsa **Más información → Ejecutar de todas formas**.
 
 ## Qué necesita cada función
 
@@ -25,5 +22,4 @@ La app no lleva un certificado comercial, así que el sistema avisará:
 
 ## Limitaciones conocidas
 
-- La versión de macOS se genera automáticamente y no se ha probado en un Mac real.
 - Fusión, entrenamiento y cuantización se han probado en Windows con un modelo pequeño (SmolLM2-135M) y sin GPU.

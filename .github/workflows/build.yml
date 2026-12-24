@@ -79,7 +79,8 @@ jobs:
           cd dist
           for f in *' '*; do mv "$f" "${f// /-}"; done
           sha256sum *.exe *.dmg > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *.exe *.dmg SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --prerelease \
-            --title "Neuronal Studio $GITHUB_REF_NAME" \
-            --notes-file ../docs/NOTAS_DE_VERSION.md
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Neuronal Studio $GITHUB_REF_NAME" --notes-file ../docs/NOTAS_DE_VERSION.md
+          gh release upload "$GITHUB_REF_NAME" *.exe *.dmg SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --clobber
