@@ -4,7 +4,7 @@ IDE de escritorio local-first (**Electron + React 19 + TypeScript + React Flow**
 
 <p align="center"><img src="build/icon.png" width="120" alt="Neuronal Studio"></p>
 
-**Descargar:** [beta para Windows 10/11 (x64)](https://github.com/Antony-507/Neuronal-Studio/releases) · sin firma digital: Windows mostrará un [aviso al abrirla](#aviso-sobre-aplicaciones-sin-firma-digital) · macOS: todavía sin descarga
+**Descargar:** [beta para Windows 10/11 (x64)](https://github.com/Antony-507/Neuronal-Studio/releases) · sin firma digital: Windows mostrará un [aviso al abrirla](#aviso-sobre-aplicaciones-sin-firma-digital) · macOS 13 o posterior: en la misma página, **sin probar todavía en un Mac**
 
 **Cómo usarla:** [guía completa paso a paso](GUIA_DE_USO.md) · [video tutorial](docs/tutorial/neuronal-studio-tutorial.mp4) · [video de presentación](docs/presentacion/neuronal-studio-presentacion.mp4)
 
