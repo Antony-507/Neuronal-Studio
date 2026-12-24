@@ -68,7 +68,7 @@ macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github
 ### Aviso sobre aplicaciones sin firma digital
 
 - **Windows (SmartScreen):** pulsa **Más información → Ejecutar de todas formas**.
-- **macOS (Gatekeeper):** haz **clic derecho → Abrir** la primera vez (o autorízala en *Ajustes del Sistema → Privacidad y seguridad*).
+- **macOS (Gatekeeper):** intenta abrirla una vez y luego ve a *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
 
 ## Licencia
 

@@ -44,3 +44,10 @@ describe('cambio de nombre a Neuronal Studio', () => {
     expect(JSON.parse(fs.readFileSync('package.json', 'utf8')).productName).toBe('Neuronal Studio')
   })
 })
+
+describe('instalador de Mac', () => {
+  it('lleva firma local: sin ella, Apple Silicon dice que la app está dañada', () => {
+    const yml = fs.readFileSync(path.join(__dirname, '../electron-builder.yml'), 'utf-8')
+    expect(yml).toMatch(/^mac:[\s\S]*^ {2}identity: "-"\r?$[\s\S]*^ {2}hardenedRuntime: false/m)
+  })
+})

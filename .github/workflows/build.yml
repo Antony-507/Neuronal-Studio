@@ -54,3 +54,32 @@ jobs:
           name: neuronal-studio-${{ matrix.os }}
           path: ${{ matrix.artifact }}
           if-no-files-found: error
+
+  # Con una etiqueta v*, publica los instaladores y sus huellas en Releases.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download installers
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          for f in *' '*; do mv "$f" "${f// /-}"; done
+          sha256sum *.exe *.dmg > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe *.dmg SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Neuronal Studio $GITHUB_REF_NAME" \
+            --notes-file ../docs/NOTAS_DE_VERSION.md
