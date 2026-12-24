@@ -23,3 +23,7 @@ La app no lleva un certificado comercial, así que Windows avisará. Pulsa **Má
 ## Limitaciones conocidas
 
 - Fusión, entrenamiento y cuantización se han probado en Windows con un modelo pequeño (SmolLM2-135M) y sin GPU.
+
+## Firma y privacidad
+
+Esta versión no está firmada. Se está preparando la solicitud a SignPath Foundation: [Code signing policy y privacidad](https://github.com/Antony-507/Neuronal-Studio#política-de-firma-de-código-code-signing-policy).

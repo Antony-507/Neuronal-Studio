@@ -70,6 +70,26 @@ macOS `.dmg` no se puede compilar desde Windows. El repositorio incluye `.github
 - **Windows (SmartScreen):** pulsa **Más información → Ejecutar de todas formas**.
 - **macOS (Gatekeeper):** intenta abrirla una vez y luego ve a *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
 
+## Política de firma de código (Code signing policy)
+
+**Estado:** solicitud a SignPath Foundation en preparación. Los instaladores actuales **no están firmados**.
+
+Cuando se apruebe: *Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).*
+
+- **Autor y revisor:** [@Antony-507](https://github.com/Antony-507)
+- **Aprobador de cada firma:** [@Antony-507](https://github.com/Antony-507)
+- Solo se firmarán instaladores compilados por GitHub Actions a partir de una etiqueta de este repositorio, y cada versión se aprueba a mano.
+
+### Privacidad
+
+Este programa no transfiere información a otros sistemas en red salvo que lo pida quien lo instala o lo usa. No incluye telemetría.
+
+- **Ollama:** se conecta a la dirección configurada en Ajustes (por defecto, tu propio equipo). Descargar o publicar modelos desde la app exige activar antes el permiso correspondiente; entonces Ollama se conecta a su registro ([política de privacidad](https://ollama.com/privacy)) o al que indiques, como Hugging Face. Si creas un modelo a partir de otro que no tienes, Ollama también puede descargarlo.
+- **Python, mergekit y llama.cpp:** la app consulta en tu equipo qué herramientas hay, pero los trabajos solo se ejecutan si activas el permiso y confirmas cada uno. Son programas de terceros: si tu YAML o script apunta a un modelo remoto, pueden descargarlo de Hugging Face ([política de privacidad](https://huggingface.co/privacy)).
+- **Corrector ortográfico de Electron:** en Windows puede descargar un diccionario de los servidores de Google. [No envía el texto que escribes](https://www.electronjs.org/docs/latest/tutorial/spellchecker).
+
+Para desinstalar: *Configuración de Windows → Aplicaciones → Neuronal Studio → Desinstalar*.
+
 ## Licencia
 
 [MIT](LICENSE).
